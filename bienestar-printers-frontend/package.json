@@ -6,6 +6,11 @@
     "dev": "next dev -p 3001 -H 127.0.0.1",
     "build": "next build",
     "start": "next start -p 3001",
+    "start:pm2": "pm2 start ecosystem.config.js",
+    "pm2:restart": "pm2 restart smiab-front",
+    "pm2:stop": "pm2 stop smiab-front",
+    "pm2:logs": "pm2 logs smiab-front",
+    "pm2:monit": "pm2 monit",
     "lint": "eslint",
     "test": "vitest"
   },

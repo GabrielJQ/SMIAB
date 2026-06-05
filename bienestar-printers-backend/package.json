@@ -12,6 +12,11 @@
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
+    "start:pm2": "pm2 start ecosystem.config.js",
+    "pm2:restart": "pm2 restart smiab-api",
+    "pm2:stop": "pm2 stop smiab-api",
+    "pm2:logs": "pm2 logs smiab-api",
+    "pm2:monit": "pm2 monit",
     "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
     "test": "jest",
     "test:watch": "jest --watch",
@@ -49,6 +54,7 @@
     "rxjs": "^7.8.1",
     "swagger-ui-express": "^5.0.1",
     "typeorm": "^0.3.28",
+    "ws": "^8.21.0",
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
@@ -66,6 +72,7 @@
     "@types/passport-jwt": "^4.0.1",
     "@types/puppeteer": "^5.4.7",
     "@types/supertest": "^6.0.2",
+    "@types/ws": "^8.18.1",
     "eslint": "^9.18.0",
     "eslint-config-prettier": "^10.0.1",
     "eslint-plugin-prettier": "^5.2.2",
