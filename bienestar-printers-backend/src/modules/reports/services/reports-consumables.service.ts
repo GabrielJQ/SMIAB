@@ -6,6 +6,7 @@ import { Repository } from 'typeorm';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import puppeteer from 'puppeteer';
 import pLimit from 'p-limit';
+import * as snmp from 'net-snmp';
 import { Printer } from '../../printers/entities/printer.entity';
 
 /**
@@ -33,6 +34,216 @@ export class ReportsConsumablesService {
    * si varios usuarios solicitan reportes simultáneamente.
    */
   private readonly limit = pLimit(1);
+
+  private escapeHtml(value: unknown): string {
+    return String(value ?? 'N/D')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
+  }
+
+  /**
+   * Lee los datos de red que aparecen en la página de estado física.
+   * Si el equipo no responde, el PDF se genera igualmente con los datos disponibles.
+   */
+  private readNetworkStatus(ip: string): Promise<{
+    subnetMask: string;
+    gateway: string;
+    hostname: string;
+  }> {
+    return new Promise((resolve) => {
+      const fallback = {
+        subnetMask: 'N/D',
+        gateway: 'N/D',
+        hostname: 'N/D',
+      };
+      const community =
+        this.configService.get<string>('SNMP_COMMUNITY') || 'public';
+      const session = snmp.createSession(ip, community, {
+        version: snmp.Version2c,
+        timeout: 3000,
+        retries: 1,
+      });
+      const oids = [
+        `1.3.6.1.2.1.4.20.1.3.${ip}`,
+        '1.3.6.1.2.1.4.21.1.7.0.0.0.0',
+        '1.3.6.1.2.1.1.5.0',
+      ];
+
+      session.get(oids, (error, varbinds) => {
+        session.close();
+        if (error || !varbinds) return resolve(fallback);
+
+        const valueAt = (index: number) => {
+          const varbind = varbinds[index];
+          if (!varbind || snmp.isVarbindError(varbind) || varbind.value == null) {
+            return 'N/D';
+          }
+          const value = varbind.value.toString().trim();
+          return value || 'N/D';
+        };
+
+        resolve({
+          subnetMask: valueAt(0),
+          gateway: valueAt(1),
+          hostname: valueAt(2),
+        });
+      });
+    });
+  }
+
+  private buildStatusPageHtml(
+    printer: Printer,
+    data: Record<string, string>,
+    network: { subnetMask: string; gateway: string; hostname: string },
+  ): string {
+    const value = (input: unknown) => this.escapeHtml(input);
+    const isKyocera = data.marca.toLowerCase().includes('kyocera');
+    const status = printer.printerStatus?.toLowerCase() === 'online' ? 'EN LÍNEA' : 'SIN RESPUESTA';
+    const readAt = printer.lastReadAt
+      ? new Intl.DateTimeFormat('es-MX', {
+          timeZone: 'America/Mexico_City',
+          dateStyle: 'medium',
+          timeStyle: 'medium',
+        }).format(printer.lastReadAt)
+      : 'N/D';
+    const generatedAt = new Intl.DateTimeFormat('es-MX', {
+      timeZone: 'America/Mexico_City',
+      dateStyle: 'medium',
+      timeStyle: 'medium',
+    }).format(new Date());
+    const supplyValue = (level: number, supported = true) =>
+      supported && Number.isFinite(level) ? `${level}%` : 'N/D';
+
+    const rows = (items: Array<[string, unknown]>) =>
+      items
+        .map(
+          ([label, field]) =>
+            `<tr><td class="label">${value(label)}</td><td>${value(field)}</td></tr>`,
+        )
+        .join('');
+
+    return `<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <style>
+    @page { size: A4; margin: 16mm; }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: #222; font-family: Arial, Helvetica, sans-serif; font-size: 10px; }
+    header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #333; padding-bottom: 10px; }
+    h1 { margin: 0; font-size: 25px; font-weight: 700; }
+    .model { margin-top: 3px; font-size: 17px; color: #555; }
+    .brand { font-size: 20px; font-weight: 700; letter-spacing: 1px; text-align: right; }
+    .meta { margin-top: 4px; color: #555; line-height: 1.4; text-align: right; }
+    .notice { margin: 10px 0; padding: 7px 9px; background: #f2f2f2; border-left: 4px solid #555; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+    section { break-inside: avoid; }
+    h2 { margin: 0; padding: 6px 8px; background: #dedede; border: 1px solid #777; font-size: 11px; text-transform: uppercase; }
+    table { width: 100%; border-collapse: collapse; }
+    td { padding: 4px 6px; border: 1px solid #aaa; vertical-align: top; }
+    td.label { width: 48%; font-weight: 700; background: #f7f7f7; }
+    .toner { margin-top: 12px; border: 1px solid #777; padding: 10px; }
+    .toner-title { display: flex; justify-content: space-between; font-weight: 700; margin-bottom: 6px; }
+    .bar { height: 18px; border: 1px solid #333; padding: 2px; }
+    .bar-fill { height: 100%; background: #333; width: ${Math.max(0, Math.min(100, printer.tonerLvl || 0))}%; }
+    footer { margin-top: 12px; padding-top: 8px; border-top: 1px solid #999; color: #666; font-size: 8px; text-align: center; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Página de estado</h1>
+      <div class="model">${value(data.modelo)}</div>
+    </div>
+    <div>
+      <div class="brand">${value(data.marca)}</div>
+      <div class="meta">Serie: ${value(data.serie)}<br>Activo: ${value(printer.assetId)}</div>
+    </div>
+  </header>
+
+  <div class="notice">
+    Hoja de estado digital generada por SMIAB con la última telemetría disponible.
+    Fecha de generación: <strong>${value(generatedAt)}</strong>.
+  </div>
+
+  <div class="grid">
+    <section>
+      <h2>Identificación del equipo</h2>
+      <table>${rows([
+        ['Nombre', printer.namePrinter],
+        ['Marca', data.marca],
+        ['Modelo', data.modelo],
+        ['Número de serie', data.serie],
+        ['Estado', status],
+        ['Última lectura SNMP', readAt],
+      ])}</table>
+    </section>
+
+    <section>
+      <h2>Configuración de red</h2>
+      <table>${rows([
+        ['Dirección IPv4', data.ip],
+        ['Máscara de subred', network.subnetMask],
+        ['Gateway predeterminado', network.gateway],
+        ['Nombre de host', network.hostname],
+        ['Protocolo de monitoreo', 'SNMP v2c'],
+      ])}</table>
+    </section>
+
+    <section>
+      <h2>Contadores</h2>
+      <table>${rows([
+        ['Total de páginas', printer.totalPagesPrinted || '0'],
+        ['Páginas de impresión', printer.printOnlyPages || '0'],
+        ['Páginas de copia', printer.copyPages || '0'],
+      ])}</table>
+    </section>
+
+    <section>
+      <h2>Consumibles</h2>
+      <table>${rows([
+        ['Tóner negro', supplyValue(printer.tonerLvl)],
+        ['Unidad de imagen', supplyValue(printer.uniImgLvl, !isKyocera)],
+        ['Kit de mantenimiento', supplyValue(printer.kitMttnceLvl, !isKyocera)],
+      ])}</table>
+    </section>
+
+    <section>
+      <h2>Ubicación y responsable</h2>
+      <table>${rows([
+        ['Centro de trabajo', data.centro_trabajo],
+        ['Unidad / adscripción', data.adscripcion],
+        ['Área', data.area],
+        ['Dirección', data.direccion],
+        ['Resguardante', data.resguardante],
+      ])}</table>
+    </section>
+
+    <section>
+      <h2>Solicitud</h2>
+      <table>${rows([
+        ['Tipo', 'Solicitud de tóner'],
+        ['Destinatario', data.destinatario],
+        ['Correo del resguardante', data.email],
+      ])}</table>
+    </section>
+  </div>
+
+  <div class="toner">
+    <div class="toner-title"><span>Indicador de tóner negro</span><span>${value(supplyValue(printer.tonerLvl))}</span></div>
+    <div class="bar"><div class="bar-fill"></div></div>
+  </div>
+
+  <footer>
+    Este documento no es una impresión interna del fabricante. Es un equivalente digital generado
+    automáticamente por SMIAB a partir de SNMP y del inventario institucional.
+  </footer>
+</body>
+</html>`;
+  }
 
 
   constructor(
@@ -127,10 +338,13 @@ export class ReportsConsumablesService {
         telefono: employee?.telefono || 'N/A',
         extension: employee?.extension || 'N/A',
         horario: 'de 8:00 a.m. a 4:00 p.m.', // Formato exacto de la imagen
+        destinatario: userEmail,
       };
 
       const snmpMode = this.configService.get<string>('SNMP_MODE', 'simulation');
       let screenshot: Buffer;
+      let statusPagePdf: Buffer;
+      const networkStatus = await this.readNetworkStatus(data.ip);
 
       const browser = await puppeteer.launch({
         headless: true,
@@ -227,6 +441,25 @@ export class ReportsConsumablesService {
           // Lexmark y otras marcas no usan framesets y suelen ser más largas verticalmente.
           // fullPage: true emula un scroll perfecto para capturar todo el panel hacia abajo.
           screenshot = (await page.screenshot({ fullPage: true })) as Buffer;
+        }
+
+        // Hoja de estado digital en PDF, inspirada en la página física del fabricante.
+        // Se genera en una página separada para no alterar la captura del panel web.
+        const statusPage = await browser.newPage();
+        try {
+          await statusPage.setContent(
+            this.buildStatusPageHtml(printer, data, networkStatus),
+            { waitUntil: 'domcontentloaded' },
+          );
+          statusPagePdf = Buffer.from(
+            await statusPage.pdf({
+              format: 'A4',
+              printBackground: true,
+              preferCSSPageSize: true,
+            }),
+          );
+        } finally {
+          await statusPage.close();
         }
 
         await this.mailerService.sendMail({
@@ -330,6 +563,11 @@ export class ReportsConsumablesService {
               filename: 'reporte_consumibles.png',
               content: screenshot,
               cid: 'screenshot',
+            },
+            {
+              filename: `pagina_estado_${printer.assetId}.pdf`,
+              content: statusPagePdf,
+              contentType: 'application/pdf',
             },
           ],
         });
