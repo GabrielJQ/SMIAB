@@ -19,6 +19,7 @@ import { PrinterStatusLog } from './entities/printer-status-log.entity';
 import { Alert } from './entities/alert.entity';
 
 import { PrintersAccessService } from './printers-access.service';
+import { UnitTechnician } from './entities/unit-technician.entity';
 
 /**
  * @class PrintersService
@@ -41,6 +42,8 @@ export class PrintersService {
     private readonly tonerChangeRepository: Repository<PrinterTonerChange>,
     @InjectRepository(Alert)
     private readonly alertRepository: Repository<Alert>,
+    @InjectRepository(UnitTechnician)
+    private readonly unitTechnicianRepository: Repository<UnitTechnician>,
   ) {}
 
   // ==========================================
@@ -58,6 +61,29 @@ export class PrintersService {
     const rows = await this.printersRepository.getPrintersByUnitQuery(userUnitId);
     if (!rows) return [];
     return rows.map((row) => new PrinterSummaryDto(row));
+  }
+
+  /**
+   * Correo del técnico activo de la unidad. Destinatario por defecto
+   * de las notificaciones / solicitudes de consumibles.
+   */
+  async getUnitTechnicianEmail(userUnitId: string): Promise<{ email: string | null; name: string | null }> {
+    if (!userUnitId) throw new ForbiddenException('User has no unit assigned');
+
+    const technician = await this.unitTechnicianRepository
+      .createQueryBuilder('ut')
+      .innerJoinAndSelect('ut.employee', 'employee')
+      .where('ut.unit_id = :unitId', { unitId: String(userUnitId) })
+      .andWhere('ut.is_active = true')
+      .orderBy('ut.updated_at', 'DESC')
+      .getOne();
+
+    const email = technician?.employee?.email?.trim()?.toLowerCase() || null;
+    const name = technician?.employee
+      ? `${technician.employee.nombre || ''} ${technician.employee.apellido_pat || ''} ${technician.employee.apellido_mat || ''}`.trim() || null
+      : null;
+
+    return { email, name };
   }
 
   async getPrinterById(printerId: string, userUnitId: string) {

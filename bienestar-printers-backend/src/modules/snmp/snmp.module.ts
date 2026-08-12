@@ -6,6 +6,7 @@ import { PrinterMonthlyStat } from '../printers/entities/printer-monthly-stat.en
 import { Alert } from '../printers/entities/alert.entity';
 import { PrinterStatusLog } from '../printers/entities/printer-status-log.entity';
 import { PrinterTonerChange } from '../toners/entities/printer-toner-change.entity';
+import { UnitTechnician } from '../printers/entities/unit-technician.entity';
 import { TelemetryProcessor } from './processors/telemetry.processor';
 import { PrintersModule } from '../printers/printers.module';
 import { ReportsModule } from '../reports/reports.module';
@@ -18,6 +19,7 @@ import { ReportsModule } from '../reports/reports.module';
       Alert,
       PrinterStatusLog,
       PrinterTonerChange,
+      UnitTechnician,
     ]),
     forwardRef(() => PrintersModule),
     forwardRef(() => ReportsModule),

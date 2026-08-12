@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import { Alert } from '../../printers/entities/alert.entity';
 import { PrinterStatusLog } from '../../printers/entities/printer-status-log.entity';
 import { PrinterTonerChange } from '../../toners/entities/printer-toner-change.entity';
+import { UnitTechnician } from '../../printers/entities/unit-technician.entity';
 import { ReportsConsumablesService } from '../../reports/services/reports-consumables.service';
 
 /**
@@ -14,6 +15,7 @@ import { ReportsConsumablesService } from '../../reports/services/reports-consum
 @Injectable()
 export class TelemetryProcessor {
   private readonly logger = new Logger(TelemetryProcessor.name);
+  private static readonly FALLBACK_EMAIL = 'soporte.smiab@bienestar.gob.mx';
 
   constructor(
     @InjectRepository(Alert)
@@ -22,8 +24,29 @@ export class TelemetryProcessor {
     private readonly printerStatusLogRepository: Repository<PrinterStatusLog>,
     @InjectRepository(PrinterTonerChange)
     private readonly tonerChangeRepository: Repository<PrinterTonerChange>,
+    @InjectRepository(UnitTechnician)
+    private readonly unitTechnicianRepository: Repository<UnitTechnician>,
     private readonly reportService: ReportsConsumablesService,
   ) {}
+
+  /**
+   * Resuelve el correo del técnico activo de la unidad de la impresora.
+   * Ese es el destinatario por defecto de las notificaciones de consumibles.
+   */
+  private async resolveUnitTechnicianEmail(unitId?: string | null): Promise<string | null> {
+    if (!unitId) return null;
+
+    const technician = await this.unitTechnicianRepository
+      .createQueryBuilder('ut')
+      .innerJoinAndSelect('ut.employee', 'employee')
+      .where('ut.unit_id = :unitId', { unitId: String(unitId) })
+      .andWhere('ut.is_active = true')
+      .orderBy('ut.updated_at', 'DESC')
+      .getOne();
+
+    const email = technician?.employee?.email?.trim();
+    return email ? email.toLowerCase() : null;
+  }
 
   /**
    * @method processTonerTelemetry
@@ -97,19 +120,22 @@ export class TelemetryProcessor {
         // --- AUTOMATIZACIÓN DE CORREO (Heredada de feature/automatizacion-correos) ---
         const alertToNotify = await this.alertRepository.findOne({
           where: { printerId, status: 'PENDING', type: 'TONER_LOW' },
-          relations: [
-            'printer', 
-            'printer.asset', 
-            'printer.asset.currentAssignment', 
-            'printer.asset.currentAssignment.employee'
-          ],
+          relations: ['printer'],
         });
 
         if (alertToNotify && !alertToNotify.metadata?.emailSent) {
-          // Obtener el correo del resguardante o usar uno de respaldo/admin
-          const recipientEmail = alertToNotify.printer?.asset?.currentAssignment?.employee?.email || 'soporte.smiab@bienestar.gob.mx';
+          // Destinatario por defecto: técnico activo de la unidad de la impresora.
+          // Fallback institucional solo si la unidad no tiene técnico registrado.
+          const technicianEmail = await this.resolveUnitTechnicianEmail(
+            alertToNotify.printer?.unitId,
+          );
+          const recipientEmail =
+            technicianEmail || TelemetryProcessor.FALLBACK_EMAIL;
 
-          this.logger.log(`Disparando correo automático de consumibles para ${printerId} a ${recipientEmail}`);
+          this.logger.log(
+            `Disparando correo automático de consumibles para ${printerId} a ${recipientEmail}` +
+              (technicianEmail ? ' (técnico de unidad)' : ' (fallback institucional)'),
+          );
           
           try {
             await this.reportService.enqueueConsumableRequest(printerId, printerIp || alertToNotify.printer?.ipPrinter, recipientEmail);
@@ -120,6 +146,7 @@ export class TelemetryProcessor {
               ...currentMetadata,
               emailSent: true,
               notifiedAt: new Date(),
+              recipientEmail,
             };
             await this.alertRepository.save(alertToNotify);
           } catch (mailError) {

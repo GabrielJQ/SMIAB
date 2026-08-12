@@ -297,6 +297,17 @@ export class PrintersController {
   }
 
   @ApiOperation({
+    summary: 'Obtener el correo del técnico activo de la unidad del usuario',
+  })
+  @ApiOkResponse({ description: 'Correo y nombre del técnico de unidad' })
+  @Get('unit/technician')
+  async getUnitTechnician(@CurrentUser('internal') user: UserJwtPayload) {
+    const unitId = user.unitId || user.areaId;
+    if (!unitId) throw new ForbiddenException('User has no unit assigned');
+    return this.printersService.getUnitTechnicianEmail(unitId);
+  }
+
+  @ApiOperation({
     summary: 'Consultar el progreso del último barrido SNMP',
   })
   @ApiOkResponse({ description: 'Estado del barrido en curso o del último ejecutado' })
@@ -593,10 +604,17 @@ export class PrintersController {
     const printer = await this.printersService.getPrinterById(id, unitId);
     if (!printer) throw new NotFoundException('Printer not found');
 
+    // Por defecto se envía al técnico de la unidad; el correo del body tiene prioridad.
+    const technician = await this.printersService.getUnitTechnicianEmail(unitId);
+    const recipient = (email || technician.email || user.email || '').trim().toLowerCase();
+    if (!recipient) {
+      throw new BadRequestException('No hay correo destinatario disponible para la unidad');
+    }
+
     return this.reportsConsumablesService.enqueueConsumableRequest(
       id,
       printer.ipAddress,
-      email || user.email,
+      recipient,
     );
   }
 }

@@ -19,6 +19,7 @@ import { Asset } from './entities/asset.entity';
 import { Employee } from './entities/employee.entity';
 import { AssetAssignment } from './entities/asset-assignment.entity';
 import { Address } from './entities/address.entity';
+import { UnitTechnician } from './entities/unit-technician.entity';
 import { SnmpModule } from '../snmp/snmp.module';
 import { ReportsModule } from '../reports/reports.module';
 import { PrintersRepository } from './repositories/printers.repository';
@@ -38,6 +39,7 @@ import { PrintersRepository } from './repositories/printers.repository';
       Employee,
       AssetAssignment,
       Address,
+      UnitTechnician,
     ]),
     UsersModule,
     SupabaseModule,

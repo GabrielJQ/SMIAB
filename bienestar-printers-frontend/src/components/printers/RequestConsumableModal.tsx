@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
-import { X, Mail, Send, AlertCircle, CheckCircle2, Loader2 } from 'lucide-react';
+import { X, Mail, Send, AlertCircle, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { api } from '@/services/api';
 import toast from 'react-hot-toast';
@@ -38,12 +38,35 @@ export const RequestConsumableModal: React.FC<RequestConsumableModalProps> = ({
     printerIp
 }) => {
     const [email, setEmail] = useState('');
+    const [technicianName, setTechnicianName] = useState<string | null>(null);
     const [isSending, setIsSending] = useState(false);
+    const [loadingEmail, setLoadingEmail] = useState(false);
 
     useEffect(() => {
-        if (isOpen) {
-            setEmail(getTokenEmail());
-        }
+        if (!isOpen) return;
+
+        let cancelled = false;
+        const loadDefaultEmail = async () => {
+            setLoadingEmail(true);
+            try {
+                // Destinatario por defecto: técnico activo de la unidad.
+                const { data } = await api.get<{ email: string | null; name: string | null }>(
+                    '/printers/unit/technician',
+                );
+                if (cancelled) return;
+                setTechnicianName(data?.name || null);
+                setEmail(data?.email || getTokenEmail());
+            } catch {
+                if (cancelled) return;
+                setTechnicianName(null);
+                setEmail(getTokenEmail());
+            } finally {
+                if (!cancelled) setLoadingEmail(false);
+            }
+        };
+
+        loadDefaultEmail();
+        return () => { cancelled = true; };
     }, [isOpen]);
 
     if (!isOpen) return null;
@@ -119,10 +142,16 @@ export const RequestConsumableModal: React.FC<RequestConsumableModalProps> = ({
                                     type="email"
                                     value={email}
                                     onChange={(e) => setEmail(e.target.value)}
-                                    placeholder="correo@ejemplo.com"
-                                    className="w-full bg-white border-2 border-slate-100 rounded-xl py-3 pl-12 pr-4 text-sm font-bold text-slate-700 focus:outline-none focus:border-guinda-500/30 focus:ring-4 focus:ring-guinda-500/5 transition-all outline-none shadow-sm"
+                                    placeholder={loadingEmail ? 'Cargando técnico de unidad...' : 'correo@ejemplo.com'}
+                                    disabled={loadingEmail}
+                                    className="w-full bg-white border-2 border-slate-100 rounded-xl py-3 pl-12 pr-4 text-sm font-bold text-slate-700 focus:outline-none focus:border-guinda-500/30 focus:ring-4 focus:ring-guinda-500/5 transition-all outline-none shadow-sm disabled:opacity-60"
                                 />
                             </div>
+                            {technicianName && (
+                                <p className="mt-1.5 ml-1 text-[10px] font-bold text-slate-400">
+                                    Técnico de unidad: <span className="text-slate-600">{technicianName}</span>
+                                </p>
+                            )}
                         </div>
 
                         <div className="flex items-start gap-2 p-3 bg-amber-50 border border-amber-100 rounded-xl">
@@ -142,10 +171,10 @@ export const RequestConsumableModal: React.FC<RequestConsumableModalProps> = ({
                         </button>
                         <button 
                             onClick={handleSend}
-                            disabled={isSending || !email}
+                            disabled={isSending || loadingEmail || !email}
                             className={cn(
                                 "flex-[2] py-3.5 rounded-xl font-black uppercase tracking-widest text-[10px] flex items-center justify-center gap-2 transition-all active:scale-95 shadow-lg",
-                                isSending || !email
+                                isSending || loadingEmail || !email
                                     ? "bg-slate-200 text-slate-400 cursor-not-allowed shadow-none"
                                     : "bg-guinda-700 text-white hover:bg-guinda-800 shadow-guinda-700/20"
                             )}
