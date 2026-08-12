@@ -25,10 +25,13 @@ export const SNMP_DRIVERS_CONFIG: Record<string, SnmpDriverConfig> = {
     copyOnly: null,
     tonerLevel: '1.3.6.1.2.1.43.11.1.1.9.1.1',
     tonerMaxCapacity: '1.3.6.1.2.1.43.11.1.1.8.1.1',
-    maintenanceKit: '1.3.6.1.2.1.43.11.1.1.9.1.2',
-    maintenanceKitMax: '1.3.6.1.2.1.43.11.1.1.8.1.2',
-    imageUnit: '1.3.6.1.2.1.43.11.1.1.9.1.3',
-    imageUnitMax: '1.3.6.1.2.1.43.11.1.1.8.1.3',
+    // En las Kyocera de la red el índice 2 corresponde al "Waste Toner Box",
+    // que reporta valores especiales RFC 3805 (-3 / -2) y no un nivel porcentual.
+    // El índice 3 no existe físicamente. Se dejan nulos para no persistir basura.
+    maintenanceKit: null,
+    maintenanceKitMax: null,
+    imageUnit: null,
+    imageUnitMax: null,
   },
   lexmark: {
     totalPages: '1.3.6.1.2.1.43.10.2.1.4.1.1',

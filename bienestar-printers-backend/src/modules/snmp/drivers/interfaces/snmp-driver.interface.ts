@@ -13,14 +13,27 @@ export interface SnmpDriver {
   /**
    * @method getTonerLevel
    * @description Obtiene el nivel de tóner normalizado (0-100).
+   * Retorna null cuando el dispositivo no reporta un nivel válido.
    */
-  getTonerLevel(session: any, oids: any): Promise<number>;
+  getTonerLevel(session: any, oids: any): Promise<number | null>;
 
   /**
    * @method getTotalPages
    * @description Obtiene el contador total de impresiones.
    */
   getTotalPages(session: any, oids: any): Promise<number>;
+
+  /**
+   * @method getMaintenanceKitLevel
+   * @description Obtiene el nivel del kit de mantenimiento (0-100) o null si no aplica.
+   */
+  getMaintenanceKitLevel(session: any, oids: any): Promise<number | null>;
+
+  /**
+   * @method getImageUnitLevel
+   * @description Obtiene el nivel de la unidad de imagen (0-100) o null si no aplica.
+   */
+  getImageUnitLevel(session: any, oids: any): Promise<number | null>;
 
   /**
    * @method getModelName

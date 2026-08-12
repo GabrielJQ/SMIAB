@@ -21,6 +21,9 @@ import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 export class SnmpService implements OnModuleInit {
   private readonly logger = new Logger(SnmpService.name);
   private readonly snmpMode: string;
+  private readonly snmpTimeout: number;
+  private readonly snmpRetries: number;
+  private readonly snmpCommunity: string;
 
   constructor(
     @InjectRepository(Printer)
@@ -32,7 +35,25 @@ export class SnmpService implements OnModuleInit {
     private readonly eventEmitter: EventEmitter2,
   ) {
     this.snmpMode = this.configService.get<string>('SNMP_MODE') || 'simulation';
-    this.logger.log(`SNMP Service initialized in ${this.snmpMode} mode`);
+    this.snmpTimeout = parseInt(this.configService.get<string>('SNMP_TIMEOUT_MS') || '5000', 10);
+    this.snmpRetries = parseInt(this.configService.get<string>('SNMP_RETRIES') || '1', 10);
+    this.snmpCommunity = this.configService.get<string>('SNMP_COMMUNITY') || 'public';
+    this.logger.log(
+      `SNMP Service initialized in ${this.snmpMode} mode (v2c, timeout=${this.snmpTimeout}ms, retries=${this.snmpRetries})`,
+    );
+  }
+
+  /**
+   * Crea una sesión SNMP con parámetros consistentes. Fuerza SNMPv2c de forma
+   * explícita: sin este parámetro `net-snmp` usa v1 por defecto, lo que provoca
+   * incompatibilidades con OIDs y detección de errores distinta a la sonda de sysDescr.
+   */
+  private createSnmpSession(ip: string) {
+    return snmp.createSession(ip, this.snmpCommunity, {
+      version: snmp.Version2c,
+      timeout: this.snmpTimeout,
+      retries: this.snmpRetries,
+    });
   }
 
   onModuleInit() {
@@ -171,8 +192,8 @@ export class SnmpService implements OnModuleInit {
 
   private async productionRead(printer: Printer): Promise<boolean> {
     const ip = printer.ipPrinter.trim().replace(/\s+/g, '');
-    let retries = 0;
     const maxRetries = 3;
+    let retries = 0;
 
     while (retries < maxRetries) {
       try {
@@ -186,37 +207,86 @@ export class SnmpService implements OnModuleInit {
 
         const driver = SnmpDriverFactory.getDriver(sysDescr);
         const config = SNMP_DRIVERS_CONFIG[driver.getBrand().toLowerCase()] || SNMP_DRIVERS_CONFIG.generic;
-        const session = snmp.createSession(ip, 'public');
-        
+        const session = this.createSnmpSession(ip);
+
         try {
           const tonerLvl = await driver.getTonerLevel(session, config);
           const totalPages = await driver.getTotalPages(session, config);
+          const kitLvl = await driver.getMaintenanceKitLevel(session, config);
+          const imgLvl = await driver.getImageUnitLevel(session, config);
 
           const previousTotal = parseInt(printer.totalPagesPrinted || '0', 10);
           const delta = totalPages > previousTotal ? totalPages - previousTotal : 0;
-          
+
           printer.printerStatus = 'online';
           printer.totalPagesPrinted = totalPages.toString();
-          printer.printOnlyPages = (parseInt(printer.printOnlyPages || '0', 10) + delta).toString();
+
+          // Estas impresoras no exponen un contador separado de impresión/copia vía SNMP.
+          // Mantenemos el invariante coherente: copia <= total y impresión = total - copia,
+          // evitando el bug histórico donde print_only superaba al total.
+          const currentCopy = Math.min(
+            parseInt(printer.copyPages || '0', 10),
+            totalPages,
+          );
+          printer.copyPages = currentCopy.toString();
+          printer.printOnlyPages = Math.max(totalPages - currentCopy, 0).toString();
+
+          // Solo persistimos niveles válidos (0-100); null = el dispositivo no lo reporta.
+          if (tonerLvl !== null && tonerLvl !== undefined) {
+            printer.tonerLvl = tonerLvl;
+          }
+          if (kitLvl !== null && kitLvl !== undefined) {
+            printer.kitMttnceLvl = kitLvl;
+          }
+          if (imgLvl !== null && imgLvl !== undefined) {
+            printer.uniImgLvl = imgLvl;
+          }
 
           await this.telemetryProcessor.processTonerTelemetry(printer.assetId, tonerLvl, ip);
-          
+
           printer.lastReadAt = new Date();
           printer.updatedAt = new Date();
           await this.printerRepository.save(printer);
-          
+
+          this.logger.log(
+            `Lectura SNMP exitosa para ${printer.assetId} (${ip}) [${driver.getBrand()}]: ` +
+              `tóner=${tonerLvl ?? 'N/D'}%, páginas=${totalPages}, kit=${kitLvl ?? 'N/D'}%, imagen=${imgLvl ?? 'N/D'}% ` +
+              `(delta=${delta})`,
+          );
+
           return true;
         } finally {
           session.close();
         }
       } catch (error) {
+        // Los errores de programación (bugs) no deben tratarse como fallo de red reintentable:
+        // se relanzan de inmediato para que sean visibles y no marquen la impresora offline.
+        if (
+          error instanceof TypeError ||
+          error instanceof ReferenceError ||
+          error instanceof SyntaxError
+        ) {
+          this.logger.error(
+            `Error de programación en lectura SNMP de ${printer.assetId} (${ip})`,
+            error.stack,
+          );
+          throw error;
+        }
+
         retries++;
+        this.logger.debug(
+          `Fallo SNMP en ${ip} (intento ${retries}/${maxRetries}): ${error?.message || error}`,
+        );
         if (retries >= maxRetries) {
+          this.logger.warn(
+            `Impresora ${printer.assetId} (${ip}) marcada como offline tras ${maxRetries} intentos.`,
+          );
           printer.printerStatus = 'offline';
+          printer.updatedAt = new Date();
           await this.printerRepository.save(printer);
           return false;
         }
-        await new Promise(res => setTimeout(res, 2000));
+        await new Promise((res) => setTimeout(res, 2000));
       }
     }
     return false;
@@ -224,11 +294,11 @@ export class SnmpService implements OnModuleInit {
 
   private readSnmpOids(ip: string, oids: string[]): Promise<any[]> {
     return new Promise((resolve, reject) => {
-      const session = snmp.createSession(ip, 'public', { retries: 1, timeout: 3000, version: snmp.Version2c });
+      const session = this.createSnmpSession(ip);
       session.get(oids, (error, varbinds) => {
         session.close();
         if (error || !varbinds) reject(error || new Error('No varbinds'));
-        else resolve(varbinds.map(vb => snmp.isVarbindError(vb) ? null : vb.value));
+        else resolve(varbinds.map((vb) => (snmp.isVarbindError(vb) ? null : vb.value)));
       });
     });
   }
