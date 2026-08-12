@@ -56,13 +56,6 @@ export class SnmpService implements OnModuleInit {
   }
 
   private startSweepTracking(total: number) {
-    // Si ya hay un barrido en curso (p. ej. sincronización de una impresora suelta
-    // durante el barrido global), acumulamos en lugar de perder el progreso.
-    if (this.getSweepStatus().running) {
-      this.sweepState.total += total;
-      return;
-    }
-
     this.sweepState = {
       running: true,
       total,
@@ -167,19 +160,41 @@ export class SnmpService implements OnModuleInit {
     await this.executeSweep();
   }
 
-  public async forcePrinterUpdate(assetId?: string) {
-    this.logger.log(`Barrido manual solicitado. AssetID: ${assetId || 'TODAS'}`);
-    return await this.executeSweep(assetId, false);
+  public async forcePrinterUpdate(assetId?: string, unitId?: string) {
+    this.logger.log(
+      `Barrido manual solicitado. AssetID: ${assetId || 'TODAS'}, Unidad: ${unitId || 'TODAS'}`,
+    );
+    return await this.executeSweep(assetId, false, unitId);
   }
 
-  public async forceMonthlyClosing(assetId?: string) {
-    this.logger.log(`Cierre mensual manual solicitado. AssetID: ${assetId || 'TODAS'}`);
-    return await this.executeSweep(assetId, true);
+  public async forceMonthlyClosing(assetId?: string, unitId?: string) {
+    this.logger.log(
+      `Cierre mensual manual solicitado. AssetID: ${assetId || 'TODAS'}, Unidad: ${unitId || 'TODAS'}`,
+    );
+    return await this.executeSweep(assetId, true, unitId);
   }
 
-  private async executeSweep(assetId?: string, forceClosing: boolean = false) {
+  private async executeSweep(
+    assetId?: string,
+    forceClosing: boolean = false,
+    unitId?: string,
+  ) {
+    // Un segundo barrido simultáneo escanearía las mismas impresoras por duplicado
+    // y falsearía los totales de progreso; se reutiliza el que ya está en curso.
+    const current = this.getSweepStatus();
+    if (current.running) {
+      this.logger.warn('Ya hay un barrido en curso; se omite el nuevo despacho.');
+      return {
+        success: true,
+        alreadyRunning: true,
+        message: `Ya hay un barrido en curso (${current.completed}/${current.total}).`,
+        total: current.total,
+      };
+    }
+
     const query = this.printerRepository.createQueryBuilder('printer').where('printer.ip_printer IS NOT NULL');
     if (assetId) query.andWhere('printer.asset_id = :assetId', { assetId });
+    if (unitId) query.andWhere('printer.unit_id = :unitId', { unitId });
 
     const printers = await query.getMany();
     if (printers.length === 0) return { success: false, message: 'No se encontraron impresoras válidas.' };

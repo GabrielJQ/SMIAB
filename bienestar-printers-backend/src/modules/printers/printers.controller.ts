@@ -533,16 +533,20 @@ export class PrintersController {
    */
   @Roles('super_admin', 'admin')
   @Post('sync')
-  async syncAll() {
-    return this.snmpService.forcePrinterUpdate();
+  async syncAll(@CurrentUser('internal') user: UserJwtPayload) {
+    const unitId = user.unitId || user.areaId;
+    if (!unitId) throw new ForbiddenException('User has no unit assigned');
+    return this.snmpService.forcePrinterUpdate(undefined, unitId);
   }
 
   @ApiOperation({ summary: 'Forzar cierre estadístico mensual (pruebas/adelanto)' })
   @ApiOkResponse({ description: 'Resultado del cierre' })
   @Roles('super_admin', 'admin')
   @Post('sync/monthly-closing')
-  async forceMonthlyClosing() {
-    return this.snmpService.forceMonthlyClosing();
+  async forceMonthlyClosing(@CurrentUser('internal') user: UserJwtPayload) {
+    const unitId = user.unitId || user.areaId;
+    if (!unitId) throw new ForbiddenException('User has no unit assigned');
+    return this.snmpService.forceMonthlyClosing(undefined, unitId);
   }
 
 
@@ -553,8 +557,13 @@ export class PrintersController {
   @ApiOkResponse({ description: 'Resultado de la actualización' })
   @Roles('super_admin', 'admin', 'collaborator')
   @Post(':id/sync')
-  async syncOne(@Param('id') id: string) {
-    return this.snmpService.forcePrinterUpdate(id);
+  async syncOne(
+    @CurrentUser('internal') user: UserJwtPayload,
+    @Param('id') id: string,
+  ) {
+    const unitId = user.unitId || user.areaId;
+    if (!unitId) throw new ForbiddenException('User has no unit assigned');
+    return this.snmpService.forcePrinterUpdate(id, unitId);
   }
 
   @ApiOperation({ summary: 'Solicitar consumibles para la impresora' })
