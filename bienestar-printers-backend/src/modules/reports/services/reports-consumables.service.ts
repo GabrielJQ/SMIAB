@@ -4,7 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
-import puppeteer from 'puppeteer';
+import puppeteer, { Page } from 'puppeteer';
 import pLimit from 'p-limit';
 import * as snmp from 'net-snmp';
 import { Printer } from '../../printers/entities/printer.entity';
@@ -255,6 +255,115 @@ export class ReportsConsumablesService {
   ) { }
 
   /**
+   * Espera a que el panel web (EWS) de la impresora termine de pintar sus datos.
+   *
+   * Estos paneles sirven primero el esqueleto de la página y rellenan los valores por
+   * AJAX, así que `networkidle2` se resuelve cuando aún no hay datos; a la vez muchos
+   * equipos refrescan el estado con sondeos periódicos, por lo que `networkidle0` nunca
+   * se alcanzaría. Se mide entonces el texto visible de todos los marcos hasta que deja
+   * de crecer, criterio independiente del idioma en que esté configurada la impresora.
+   *
+   * @returns `true` si se detectaron datos pintados antes de agotar el tiempo límite.
+   */
+  private async waitForPanelRender(page: Page): Promise<boolean> {
+    // Las Kyocera con <frameset> tardan ~48 s en poblar todos sus marcos, muy por
+    // encima de las Lexmark (~2 s), de ahí un límite holgado: la espera real termina
+    // en cuanto el contenido se estabiliza, no al agotarse este tiempo.
+    const timeoutMs = Number(
+      this.configService.get<string>('PRINTER_PANEL_RENDER_TIMEOUT_MS') ??
+      90000,
+    );
+    const deadline = Date.now() + timeoutMs;
+    const minTextLength = 120;
+    const requiredStableChecks = 3;
+
+    let lastLength = -1;
+    let stableChecks = 0;
+
+    while (Date.now() < deadline) {
+      const snapshot = await this.readFramesSnapshot(page);
+
+      // Un panel que solo pintó su fondo tiene muy poco texto y ningún número;
+      // los niveles y contadores siempre aportan dígitos.
+      const hasData =
+        snapshot.text.length >= minTextLength && /\d/.test(snapshot.text);
+
+      if (hasData && snapshot.pendingImages === 0) {
+        stableChecks =
+          snapshot.text.length === lastLength ? stableChecks + 1 : 0;
+
+        if (stableChecks >= requiredStableChecks) {
+          this.logger.log(
+            `Panel renderizado y estable (${snapshot.text.length} caracteres visibles).`,
+          );
+          await this.settleAnimations(page);
+          return true;
+        }
+      } else {
+        stableChecks = 0;
+      }
+
+      lastLength = snapshot.text.length;
+      await new Promise((resolve) => setTimeout(resolve, 750));
+    }
+
+    return false;
+  }
+
+  /**
+   * Mide el contenido visible de la página y de todos sus marcos. Kyocera expone su
+   * panel dentro de un <frameset>, por lo que el body principal siempre está vacío.
+   */
+  private async readFramesSnapshot(
+    page: Page,
+  ): Promise<{ text: string; pendingImages: number }> {
+    let text = '';
+    let pendingImages = 0;
+
+    for (const frame of page.frames()) {
+      try {
+        const frameData = await frame.evaluate(() => {
+          if (document.readyState === 'loading' || !document.body) {
+            return { text: '', pendingImages: 1 };
+          }
+
+          return {
+            text: document.body.innerText.replace(/\s+/g, ' ').trim(),
+            pendingImages: Array.from(document.images).filter(
+              (image) => !image.complete,
+            ).length,
+          };
+        });
+
+        text += frameData.text;
+        pendingImages += frameData.pendingImages;
+      } catch {
+        // El marco se recargó y su contexto de ejecución fue destruido:
+        // se cuenta como pendiente y se vuelve a medir en la siguiente vuelta.
+        pendingImages += 1;
+      }
+    }
+
+    return { text, pendingImages };
+  }
+
+  /**
+   * Último margen antes de capturar: tipografías cargadas y transiciones CSS
+   * terminadas, ya que las barras de nivel de tóner se animan partiendo de cero.
+   */
+  private async settleAnimations(page: Page): Promise<void> {
+    try {
+      await page.evaluate(async () => {
+        await document.fonts?.ready;
+      });
+    } catch {
+      // El panel no soporta FontFaceSet; basta con la espera fija posterior.
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
+
+  /**
    * Genera y envía una solicitud de consumibles vía correo electrónico.
    * El proceso incluye la recuperación de datos relacionales, captura de pantalla del panel
    * de la impresora (vía Puppeteer) y el envío de un correo con formato institucional.
@@ -342,8 +451,9 @@ export class ReportsConsumablesService {
       };
 
       const snmpMode = this.configService.get<string>('SNMP_MODE', 'simulation');
-      let screenshot: Buffer;
+      let screenshot: Buffer | undefined;
       let statusPagePdf: Buffer;
+      let renderValidated = false;
       const networkStatus = await this.readNetworkStatus(data.ip);
 
       const browser = await puppeteer.launch({
@@ -357,6 +467,10 @@ export class ReportsConsumablesService {
         // Ajustamos un viewport fijo (resolución de pantalla) para evitar que
         // la propiedad fullPage calcule un alto 0 en interfaces con <frameset>.
         await page.setViewport({ width: 1024, height: 768 });
+
+        // Sin caché, para que los reintentos vuelvan a pedir los datos al equipo
+        // en lugar de repintar la versión vacía que ya quedó almacenada.
+        await page.setCacheEnabled(false);
 
         if (snmpMode === 'simulation') {
           this.logger.log(`Modo simulación activo para IP: ${printerIp}`);
@@ -374,73 +488,66 @@ export class ReportsConsumablesService {
               </div>
             </div>
           `);
+          renderValidated = true;
         } else {
-          let renderSuccess = false;
-          let retries = 0;
-          const maxRetries = 2; // Total de 3 intentos
+          const maxAttempts = 3;
 
-          while (!renderSuccess && retries <= maxRetries) {
+          for (
+            let attempt = 1;
+            attempt <= maxAttempts && !renderValidated;
+            attempt++
+          ) {
             try {
-              this.logger.log(`Navegando a http://${printerIp}... (Intento ${retries + 1}/${maxRetries + 1})`);
-              
+              this.logger.log(
+                `Navegando a http://${printerIp}... (Intento ${attempt}/${maxAttempts})`,
+              );
+
               await page.goto(`http://${printerIp}`, {
                 timeout: 30000,
                 waitUntil: 'networkidle2',
               });
 
-              this.logger.log('Esperando 15s para el renderizado del panel web...');
-              await new Promise(resolve => setTimeout(resolve, 15000));
+              renderValidated = await this.waitForPanelRender(page);
 
-              // Auto-validación: Extraer el TEXTO VISIBLE de todos los iframes ocultos
-              // Usamos innerText en lugar de content() para no engañarnos con los diccionarios JS ocultos.
-              let visibleText = '';
-              for (const frame of page.frames()) {
-                try {
-                  visibleText += await frame.evaluate(() => document.body ? document.body.innerText : '');
-                } catch (e) {
-                  // Ignorar errores de context destroyed si el frame se recargó
-                }
-              }
-
-              // Buscar señales de que Knockout.js logró inyectar y pintar los datos VISUALMENTE
-              // Agregamos palabras clave genéricas y de Lexmark ("Consumibles", "Reposo")
-              const isLoaded = visibleText.includes('Estado del dispositivo') || 
-                               visibleText.includes('Tóner') || 
-                               visibleText.includes('Toner') || 
-                               visibleText.includes('Preparado') || 
-                               visibleText.includes('En reposo') ||
-                               visibleText.includes('Consumibles') ||
-                               visibleText.includes('Reposo');
-
-              if (isLoaded) {
-                renderSuccess = true;
-                this.logger.log('Renderizado validado con éxito. Esperando 3s a que terminen las animaciones CSS de las barras...');
-                await new Promise(resolve => setTimeout(resolve, 3000));
-              } else {
-                this.logger.warn(`Los marcos están en blanco o incompletos (falla interna de la impresora). Reintentando...`);
-                retries++;
+              if (!renderValidated) {
+                this.logger.warn(
+                  `El panel de ${printerIp} sigue sin datos pintados al agotarse el tiempo límite (intento ${attempt}/${maxAttempts}).`,
+                );
               }
             } catch (error) {
-              this.logger.warn(`Error de red en intento ${retries + 1}: ${error.message}`);
-              retries++;
-              
-              if (retries > maxRetries) {
-                this.logger.error(`Agotados los intentos para cargar la interfaz de ${printerIp}.`);
-                throw new InternalServerErrorException(`La impresora http://${printerIp} no responde o su interfaz está colapsada.`);
+              this.logger.warn(
+                `Error de red en intento ${attempt}: ${error.message}`,
+              );
+
+              if (attempt === maxAttempts) {
+                this.logger.error(
+                  `Agotados los intentos para cargar la interfaz de ${printerIp}.`,
+                );
+                throw new InternalServerErrorException(
+                  `La impresora http://${printerIp} no responde o su interfaz está colapsada.`,
+                );
               }
             }
           }
         }
 
-        // Captura inteligente dinámica según la marca (Opción C)
-        if (data.marca && data.marca.toLowerCase().includes('kyocera')) {
-          // Kyocera usa framesets que rompen el cálculo de fullPage en Puppeteer,
-          // por lo que capturamos solo el Viewport fijo (1024x768).
-          screenshot = (await page.screenshot()) as Buffer;
+        // Solo se captura cuando hay datos pintados: adjuntar una imagen en blanco
+        // es peor que no adjuntarla, porque el PDF de la página de estado ya lleva
+        // los niveles y contadores leídos por SNMP.
+        if (renderValidated) {
+          if (data.marca && data.marca.toLowerCase().includes('kyocera')) {
+            // Kyocera usa framesets que rompen el cálculo de fullPage en Puppeteer,
+            // por lo que capturamos solo el Viewport fijo (1024x768).
+            screenshot = (await page.screenshot()) as Buffer;
+          } else {
+            // Lexmark y otras marcas no usan framesets y suelen ser más largas verticalmente.
+            // fullPage: true emula un scroll perfecto para capturar todo el panel hacia abajo.
+            screenshot = (await page.screenshot({ fullPage: true })) as Buffer;
+          }
         } else {
-          // Lexmark y otras marcas no usan framesets y suelen ser más largas verticalmente.
-          // fullPage: true emula un scroll perfecto para capturar todo el panel hacia abajo.
-          screenshot = (await page.screenshot({ fullPage: true })) as Buffer;
+          this.logger.error(
+            `No se pudo capturar el panel de ${printerIp}; el correo se envía solo con la página de estado en PDF.`,
+          );
         }
 
         // Hoja de estado digital en PDF, inspirada en la página física del fabricante.
@@ -461,6 +568,27 @@ export class ReportsConsumablesService {
         } finally {
           await statusPage.close();
         }
+
+        const attachments: Array<{
+          filename: string;
+          content: Buffer;
+          cid?: string;
+          contentType?: string;
+        }> = [];
+
+        if (screenshot) {
+          attachments.push({
+            filename: 'reporte_consumibles.png',
+            content: screenshot,
+            cid: 'screenshot',
+          });
+        }
+
+        attachments.push({
+          filename: `pagina_estado_${printer.assetId}.pdf`,
+          content: statusPagePdf,
+          contentType: 'application/pdf',
+        });
 
         await this.mailerService.sendMail({
           to: userEmail,
@@ -554,22 +682,14 @@ export class ReportsConsumablesService {
 
               <!-- Captura de Pantalla -->
               <div style="padding: 15px; text-align: center; border-top: 1px solid #000; background-color: #f9f9f9;">
-                <img src="cid:screenshot" alt="Panel de Impresora" style="max-width: 100%; height: auto; display: block; margin: 0 auto; border: 1px solid #ccc;" />
+                ${screenshot
+              ? `<img src="cid:screenshot" alt="Panel de Impresora" style="max-width: 100%; height: auto; display: block; margin: 0 auto; border: 1px solid #ccc;" />`
+              : `<p style="margin: 0; font-size: 13px; color: #555;">No fue posible capturar el panel web de la impresora en este momento. Los niveles y contadores se detallan en la página de estado adjunta en PDF.</p>`
+            }
               </div>
             </div>
           `,
-          attachments: [
-            {
-              filename: 'reporte_consumibles.png',
-              content: screenshot,
-              cid: 'screenshot',
-            },
-            {
-              filename: `pagina_estado_${printer.assetId}.pdf`,
-              content: statusPagePdf,
-              contentType: 'application/pdf',
-            },
-          ],
+          attachments: attachments,
         });
 
         this.logger.log(`Correo enviado exitosamente a ${userEmail}`);
