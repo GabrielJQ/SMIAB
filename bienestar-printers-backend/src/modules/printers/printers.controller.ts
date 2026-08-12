@@ -296,6 +296,16 @@ export class PrintersController {
     return this.printersService.getPrintersByUnit(unitId);
   }
 
+  @ApiOperation({
+    summary: 'Consultar el progreso del último barrido SNMP',
+  })
+  @ApiOkResponse({ description: 'Estado del barrido en curso o del último ejecutado' })
+  @Roles('super_admin', 'admin', 'collaborator')
+  @Get('sync/status')
+  getSyncStatus() {
+    return this.snmpService.getSweepStatus();
+  }
+
   // ==========================================
   //  DYNAMIC ID ENDPOINTS
   // ==========================================

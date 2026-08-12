@@ -25,6 +25,72 @@ export class SnmpService implements OnModuleInit {
   private readonly snmpRetries: number;
   private readonly snmpCommunity: string;
 
+  /**
+   * Progreso del barrido en curso. El barrido es asíncrono (se despacha por eventos),
+   * por lo que el endpoint de sincronización no puede devolver totales de inmediato:
+   * el cliente consulta este estado para conocer el resultado real.
+   */
+  private sweepState = {
+    running: false,
+    total: 0,
+    completed: 0,
+    updated: 0,
+    failed: 0,
+    startedAt: null as Date | null,
+    finishedAt: null as Date | null,
+  };
+
+  /** Un barrido nunca debería exceder este tiempo; evita quedar "running" tras un reinicio. */
+  private static readonly SWEEP_STALE_MS = 10 * 60 * 1000;
+
+  public getSweepStatus() {
+    const state = { ...this.sweepState };
+    if (
+      state.running &&
+      state.startedAt &&
+      Date.now() - state.startedAt.getTime() > SnmpService.SWEEP_STALE_MS
+    ) {
+      state.running = false;
+    }
+    return state;
+  }
+
+  private startSweepTracking(total: number) {
+    // Si ya hay un barrido en curso (p. ej. sincronización de una impresora suelta
+    // durante el barrido global), acumulamos en lugar de perder el progreso.
+    if (this.getSweepStatus().running) {
+      this.sweepState.total += total;
+      return;
+    }
+
+    this.sweepState = {
+      running: true,
+      total,
+      completed: 0,
+      updated: 0,
+      failed: 0,
+      startedAt: new Date(),
+      finishedAt: null,
+    };
+  }
+
+  private trackScanResult(success: boolean) {
+    if (!this.sweepState.running) return;
+
+    this.sweepState.completed += 1;
+    if (success) this.sweepState.updated += 1;
+    else this.sweepState.failed += 1;
+
+    if (this.sweepState.completed >= this.sweepState.total) {
+      this.sweepState.running = false;
+      this.sweepState.finishedAt = new Date();
+      this.logger.log(
+        `Barrido finalizado: ${this.sweepState.updated} actualizadas, ` +
+          `${this.sweepState.failed} sin respuesta de ${this.sweepState.total}.`,
+      );
+    }
+  }
+
   constructor(
     @InjectRepository(Printer)
     private readonly printerRepository: Repository<Printer>,
@@ -119,7 +185,9 @@ export class SnmpService implements OnModuleInit {
     if (printers.length === 0) return { success: false, message: 'No se encontraron impresoras válidas.' };
 
     this.logger.log(`Iniciando despacho de ${printers.length} tareas de escaneo...`);
-    
+
+    this.startSweepTracking(printers.length);
+
     // Emitimos eventos para cada impresora para que se procesen de forma asíncrona
     for (const printer of printers) {
       this.eventEmitter.emit('snmp.printer.scan', { 
@@ -131,7 +199,9 @@ export class SnmpService implements OnModuleInit {
     return { 
       success: true, 
       message: `Barrido iniciado para ${printers.length} impresoras. Los resultados se procesarán en segundo plano.`,
-      total: printers.length 
+      total: printers.length,
+      dispatched: printers.length,
+      async: true,
     };
   }
 
@@ -142,19 +212,24 @@ export class SnmpService implements OnModuleInit {
     const { printerId, forceClosing } = payload;
     
     await this.scanLimit(async () => {
-      const printer = await this.printerRepository.findOne({ where: { assetId: printerId } });
-      if (!printer) return;
-
+      let success = false;
       try {
-        const success = this.snmpMode === 'simulation'
-            ? await this.simulateRead(printer)
-            : await this.productionRead(printer);
-        
-        if (success && forceClosing) {
-          await this.processMonthlyClosing(printer, new Date(), forceClosing);
+        const printer = await this.printerRepository.findOne({ where: { assetId: printerId } });
+        if (!printer) return;
+
+        try {
+          success = this.snmpMode === 'simulation'
+              ? await this.simulateRead(printer)
+              : await this.productionRead(printer);
+
+          if (success && forceClosing) {
+            await this.processMonthlyClosing(printer, new Date(), forceClosing);
+          }
+        } catch (error) {
+          this.logger.error(`Error procesando evento SNMP para ${printer.ipPrinter || printerId}:`, error);
         }
-      } catch (error) {
-        this.logger.error(`Error procesando evento SNMP para ${printer.ipPrinter || printerId}:`, error);
+      } finally {
+        this.trackScanResult(success);
       }
     });
   }

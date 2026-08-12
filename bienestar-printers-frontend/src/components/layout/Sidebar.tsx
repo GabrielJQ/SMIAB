@@ -15,6 +15,41 @@ const fetchPrinters = async (): Promise<PrinterSummary[]> => {
     return data;
 };
 
+interface SyncProgress {
+    running: boolean;
+    total: number;
+    completed: number;
+    updated: number;
+    failed: number;
+}
+
+const SYNC_POLL_INTERVAL_MS = 2000;
+const SYNC_MAX_WAIT_MS = 5 * 60 * 1000;
+
+/**
+ * Sondea el progreso del barrido SNMP hasta que termina.
+ * Devuelve null si se agota la espera, para que la UI no quede bloqueada.
+ */
+const waitForSyncCompletion = async (
+    onProgress: (progress: SyncProgress) => void,
+): Promise<SyncProgress | null> => {
+    const deadline = Date.now() + SYNC_MAX_WAIT_MS;
+
+    while (Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, SYNC_POLL_INTERVAL_MS));
+
+        try {
+            const { data } = await api.get<SyncProgress>('/printers/sync/status');
+            if (!data.running) return data;
+            onProgress(data);
+        } catch {
+            // Un fallo puntual de red no debe abortar el seguimiento del barrido.
+        }
+    }
+
+    return null;
+};
+
 /**
  * @component Sidebar
  * @description Barra lateral dinámica que muestra el listado de impresoras de la unidad activa.
@@ -87,7 +122,30 @@ export const Sidebar: React.FC = () => {
 
         try {
             const { data } = await api.post('/printers/sync');
-            toast.success(`Sincronización completa: ${data.updated}/${data.total} actualizadas`, { id: toastId });
+            const total = data.total ?? 0;
+
+            // El barrido corre en segundo plano (una impresora sin respuesta puede tardar
+            // ~1 min en agotar sus reintentos), así que consultamos su progreso real.
+            const result = await waitForSyncCompletion((progress) => {
+                toast.loading(
+                    `Sincronizando impresoras... ${progress.completed}/${progress.total}`,
+                    { id: toastId },
+                );
+            });
+
+            if (result) {
+                const detalle = result.failed > 0 ? ` (${result.failed} sin respuesta)` : '';
+                toast.success(
+                    `Sincronización completa: ${result.updated}/${result.total} actualizadas${detalle}`,
+                    { id: toastId },
+                );
+            } else {
+                toast.success(
+                    `Sincronización en curso para ${total} impresoras. Los datos se actualizarán en breve.`,
+                    { id: toastId },
+                );
+            }
+
             setSyncStatus('success');
             await queryClient.invalidateQueries({ queryKey: ['printers-unit'] });
 
