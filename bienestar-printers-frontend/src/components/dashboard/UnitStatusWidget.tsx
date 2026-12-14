@@ -51,8 +51,8 @@ export const UnitStatusWidget = () => {
                 </div>
             </div>
 
-            <p className="text-[9px] text-slate-400/80 text-center font-bold uppercase tracking-widest relative z-10 opacity-60">
-                Monitoreo en tiempo real &bull; {unitName || "Unidad de Bienestar"}
+            <p className="text-xs text-slate-400 text-center relative z-10">
+                {unitName || 'Unidad de Bienestar'}
             </p>
         </DashboardCard>
     );

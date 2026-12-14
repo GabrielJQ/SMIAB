@@ -403,7 +403,7 @@ export class ReportsConsumablesService {
     });
     return {
       success: true,
-      message: 'Solicitud encolada exitosamente. El correo será enviado en breve.',
+      message: 'Solicitud recibida. El correo se enviará en breve.',
     };
   }
 
@@ -781,7 +781,7 @@ export class ReportsConsumablesService {
       mark(`SMTP ok → ${userEmail} (total ${Date.now() - startedAt}ms)`);
       return {
         success: true,
-        message: `Correo enviado exitosamente a ${userEmail}`,
+        message: `Correo enviado a ${userEmail}`,
       };
     } catch (error) {
       mark(`ERROR tras ${Date.now() - startedAt}ms: ${error?.message || error}`);

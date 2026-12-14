@@ -154,12 +154,12 @@ export const ExportReportModal = () => {
                             {isDownloading ? (
                                 <>
                                     <Loader2 className="w-5 h-5 animate-spin" />
-                                    Exportando Excel...
+                                    Preparando Excel…
                                 </>
                             ) : (
                                 <>
                                     <Download className="w-5 h-5" />
-                                    Descargar Reporte
+                                    Descargar Excel
                                 </>
                             )}
                         </button>

@@ -47,7 +47,7 @@ export const TopPrintingVolumeWidget = () => {
             {/* Mini KPIs */}
             <div className="grid grid-cols-2 gap-4 shrink-0">
                 <DashboardCard className="p-4 flex flex-col justify-center min-h-[100px]">
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Total Mensual</p>
+                    <p className="text-xs text-slate-500 mb-1">Páginas del mes</p>
                     {isHistoryLoading ? (
                         <div className="h-6 bg-slate-100 rounded animate-pulse w-1/2 mt-1"></div>
                     ) : (
@@ -55,13 +55,13 @@ export const TopPrintingVolumeWidget = () => {
                     )}
                 </DashboardCard>
                 <DashboardCard className="p-4 flex flex-col justify-center min-h-[100px]">
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Desglose</p>
+                    <p className="text-xs text-slate-500 mb-1">Desglose</p>
                     {isHistoryLoading ? (
                         <div className="h-4 bg-slate-100 rounded animate-pulse w-3/4 mt-1 mb-1"></div>
                     ) : (
                         <>
-                            <p className="text-xs font-bold text-guinda-700">Imp: {impPercent}% ({totalImpressions.toLocaleString()})</p>
-                            <p className="text-xs font-bold text-slate-500">Cop: {copyPercent}% ({totalCopies.toLocaleString()})</p>
+                            <p className="text-xs font-semibold text-guinda-700">Impresión: {impPercent}% ({totalImpressions.toLocaleString()})</p>
+                            <p className="text-xs font-medium text-slate-500">Copia: {copyPercent}% ({totalCopies.toLocaleString()})</p>
                         </>
                     )}
                 </DashboardCard>
@@ -69,9 +69,9 @@ export const TopPrintingVolumeWidget = () => {
 
             {/* Report list */}
             <DashboardCard className="p-6 flex flex-col flex-1 h-full min-h-0">
-                <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2 mb-6 shrink-0">
+                <h3 className="text-sm font-semibold text-slate-700 flex items-center gap-2 mb-6 shrink-0">
                     <Activity className="w-4 h-4 text-guinda-700" />
-                    Reporte de Volumen de Impresión
+                    Documentos impresos (páginas)
                 </h3>
 
                 <div className="flex-1 min-h-0 flex flex-col">

@@ -60,10 +60,10 @@ export const AttentionPrintersWidget: React.FC = () => {
                 <div className="w-12 h-12 rounded-full bg-slate-50 flex items-center justify-center mb-3 group-hover:bg-guinda-50 transition-colors">
                     <CheckCircle2 className="text-slate-300 group-hover:text-guinda-500 w-6 h-6" />
                 </div>
-                <p className="text-xs font-bold text-slate-400 uppercase tracking-widest text-center">
+                <p className="text-sm font-medium text-slate-500 text-center">
                     Sin alertas pendientes
                 </p>
-                <p className="text-[10px] text-slate-400 mt-1 italic font-medium">Todo bajo control</p>
+                <p className="text-xs text-slate-400 mt-1">Todo en orden</p>
             </DashboardCard>
         );
     }
@@ -139,13 +139,13 @@ export const AttentionPrintersWidget: React.FC = () => {
     const getAlertLabel = (type: string) => {
         switch (type) {
             case 'SUSPICIOUS_SWAP':
-                return 'Cambio Sospechoso';
+                return 'Cambio inusual';
             case 'PREMATURE_CHANGE':
-                return 'Cambio Prematuro';
+                return 'Cambio anticipado';
             case 'TONER_LOW':
-                return 'Tóner Bajo';
+                return 'Tóner bajo';
             default:
-                return 'Atención Requerida';
+                return 'Requiere atención';
         }
     };
 
@@ -174,49 +174,48 @@ export const AttentionPrintersWidget: React.FC = () => {
                 return (
                     <div className="space-y-4">
                         <p>
-                            Se ha detectado una caída drástica e inusual de nivel de tóner
-                            (Swap) en este equipo.
+                            El nivel de tóner bajó de forma brusca e inusual en este equipo.
                         </p>
-                        <div className="bg-red-50 p-3 rounded-xl border border-red-100 flex justify-between items-center text-xs font-bold">
-                            <span className="text-red-600 uppercase tracking-tighter">
-                                Nivel Anterior: {metadata.oldLevel}%
+                        <div className="bg-red-50 p-3 rounded-xl border border-red-100 flex justify-between items-center text-xs font-semibold">
+                            <span className="text-red-600">
+                                Antes: {metadata.oldLevel}%
                             </span>
                             <ArrowRight size={14} className="text-red-400" />
-                            <span className="text-red-800 uppercase tracking-tighter">
-                                Nivel Actual: {metadata.newLevel}%
+                            <span className="text-red-800">
+                                Ahora: {metadata.newLevel}%
                             </span>
                         </div>
-                        <p className="text-[10px] italic">Detectado el {atDate}</p>
+                        <p className="text-xs text-slate-500">Detectado el {atDate}</p>
                     </div>
                 );
             case 'PREMATURE_CHANGE':
                 return (
                     <div className="space-y-4">
                         <p>
-                            Se realizó un cambio de cartucho cuando el anterior aún tenía
-                            una vida útil considerable (Desperdicio).
+                            Se cambió el cartucho cuando el anterior todavía tenía bastante
+                            tóner.
                         </p>
-                        <div className="bg-amber-50 p-3 rounded-xl border border-amber-100 flex justify-between items-center text-xs font-bold">
-                            <span className="text-amber-600 uppercase tracking-tighter">
-                                Vida Restante: {metadata.oldLevel}%
+                        <div className="bg-amber-50 p-3 rounded-xl border border-amber-100 flex justify-between items-center text-xs font-semibold">
+                            <span className="text-amber-600">
+                                Cartucho anterior: {metadata.oldLevel}%
                             </span>
                             <ArrowRight size={14} className="text-amber-400" />
-                            <span className="text-amber-800 uppercase tracking-tighter">
-                                Nuevo Cartucho: {metadata.newLevel}%
+                            <span className="text-amber-800">
+                                Cartucho nuevo: {metadata.newLevel}%
                             </span>
                         </div>
-                        <p className="text-[10px] italic">Detectado el {atDate}</p>
+                        <p className="text-xs text-slate-500">Detectado el {atDate}</p>
                     </div>
                 );
             default:
                 return (
                     <div className="space-y-4">
                         <p>
-                            El nivel de tóner ha llegado a un punto crítico (
-                            {metadata.level || alert.printer.tonerLevel}%) y requiere
-                            reposición inmediata.
+                            El tóner está muy bajo (
+                            {metadata.level || alert.printer.tonerLevel}%) y conviene
+                            solicitar un reemplazo.
                         </p>
-                        <p className="text-[10px] italic">Reportado el {atDate}</p>
+                        <p className="text-xs text-slate-500">Reportado el {atDate}</p>
                     </div>
                 );
         }

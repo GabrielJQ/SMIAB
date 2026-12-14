@@ -118,17 +118,16 @@ export const Sidebar: React.FC = () => {
         if (syncStatus !== 'idle') return;
 
         setSyncStatus('syncing');
-        const toastId = toast.loading('Sincronizando impresoras...');
+        const toastId = toast.loading('Actualizando impresoras…');
 
         try {
             const { data } = await api.post('/printers/sync');
             const total = data.total ?? 0;
 
-            // El barrido corre en segundo plano (una impresora sin respuesta puede tardar
-            // ~1 min en agotar sus reintentos), así que consultamos su progreso real.
+            // El barrido corre en segundo plano; consultamos progreso real.
             const result = await waitForSyncCompletion((progress) => {
                 toast.loading(
-                    `Sincronizando impresoras... ${progress.completed}/${progress.total}`,
+                    `Actualizando impresoras… ${progress.completed}/${progress.total}`,
                     { id: toastId },
                 );
             });
@@ -136,12 +135,12 @@ export const Sidebar: React.FC = () => {
             if (result) {
                 const detalle = result.failed > 0 ? ` (${result.failed} sin respuesta)` : '';
                 toast.success(
-                    `Sincronización completa: ${result.updated}/${result.total} actualizadas${detalle}`,
+                    `Listo: ${result.updated}/${result.total} actualizadas${detalle}`,
                     { id: toastId },
                 );
             } else {
                 toast.success(
-                    `Sincronización en curso para ${total} impresoras. Los datos se actualizarán en breve.`,
+                    `Actualización en curso (${total} equipos). Los datos se refrescarán en breve.`,
                     { id: toastId },
                 );
             }
@@ -156,7 +155,7 @@ export const Sidebar: React.FC = () => {
             setTimeout(() => setSyncStatus('idle'), 2000);
         } catch (error) {
             console.error('Error in manual sync:', error);
-            toast.error('Error al sincronizar impresoras', { id: toastId });
+            toast.error('No se pudieron actualizar las impresoras', { id: toastId });
             setSyncStatus('idle');
         }
     };
@@ -226,7 +225,7 @@ export const Sidebar: React.FC = () => {
 
                     {/* Navigation */}
                     <div className="md:hidden p-4 border-b border-guinda-700/10 space-y-1">
-                        <div className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.2em] mb-2">Módulos</div>
+                        <div className="text-xs font-medium text-slate-400 mb-2">Menú</div>
                         <a href="/dashboard" className="flex items-center gap-3 p-2 rounded-lg text-slate-600 hover:bg-slate-50 hover:text-guinda-700 transition-colors">
                             <LayoutDashboard className="w-4 h-4" />
                             <span className="text-sm font-bold">Dashboard</span>
@@ -237,7 +236,7 @@ export const Sidebar: React.FC = () => {
                         </a>
                     </div>
 
-                    <div className="px-4 py-2 text-[10px] font-bold text-slate-400 uppercase tracking-[0.2em] mb-1 bg-transparent mt-2">EQUIPOS DE IMPRESIÓN</div>
+                    <div className="px-4 py-2 text-xs font-medium text-slate-400 mb-1 bg-transparent mt-2">Impresoras</div>
 
                     <div
                         className={cn(

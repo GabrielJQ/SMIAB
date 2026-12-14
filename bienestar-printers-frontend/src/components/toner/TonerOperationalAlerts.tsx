@@ -32,11 +32,11 @@ export const TonerOperationalAlerts = () => {
             queryClient.invalidateQueries({ queryKey: ['printers-unit'] });
             queryClient.invalidateQueries({ queryKey: ['toners'] });
             setIsConfirming(null);
-            toast.success('Cambio de tóner registrado exitosamente');
+            toast.success('Cambio de tóner registrado');
         },
         onError: (error) => {
             console.error('Error registering toner change:', error);
-            toast.error('Error al registrar el cambio de tóner');
+            toast.error('No se pudo registrar el cambio de tóner');
         }
     });
 
@@ -65,16 +65,17 @@ export const TonerOperationalAlerts = () => {
                             <AlertTriangle className="w-5 h-5 text-red-500" />
                         </div>
                         <div>
-                            <h3 className="text-base font-bold text-slate-800 uppercase tracking-widest leading-none">
-                                Alertas de Suministros
+                            <h3 className="text-base font-semibold text-slate-800 leading-none">
+                                Tóner bajo
                             </h3>
-                            <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-[0.15em] mt-1.5">
-                                Equipos con nivel crítico (33% o menos)
+                            <p className="text-xs text-slate-500 mt-1.5">
+                                Equipos con 33% o menos
                             </p>
                         </div>
                     </div>
-                    <div className="bg-red-500 text-white px-4 py-2 rounded-xl font-bold text-[10px] uppercase tracking-widest shadow-lg shadow-red-200 ring-1 ring-red-600/20">
-                        {criticalPrinters.length} EQUIPOS EN RIESGO
+                    <div className="bg-red-500 text-white px-4 py-2 rounded-xl font-semibold text-xs shadow-lg shadow-red-200 ring-1 ring-red-600/20">
+                        {criticalPrinters.length}{' '}
+                        {criticalPrinters.length === 1 ? 'equipo' : 'equipos'}
                     </div>
                 </div>
 
@@ -141,7 +142,7 @@ export const TonerOperationalAlerts = () => {
                                                     className="inline-flex items-center gap-2 bg-slate-50 border border-slate-200 text-slate-600 px-4 py-2 rounded-lg text-[10px] font-bold uppercase tracking-widest hover:border-guinda-200 hover:bg-guinda-50/30 hover:text-guinda-700 transition-all"
                                                 >
                                                     <RefreshCw className="w-3 h-3 opacity-60" />
-                                                    Cambio Manual
+                                                    Registrar cambio
                                                 </button>
                                             )}
                                         </td>
@@ -155,8 +156,8 @@ export const TonerOperationalAlerts = () => {
                                                 <CheckCircle2 className="w-8 h-8 text-emerald-500" />
                                             </div>
                                             <div>
-                                                <p className="text-sm font-bold text-slate-800 uppercase tracking-widest">Sin alertas críticas</p>
-                                                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1">Todos los suministros están en niveles óptimos</p>
+                                                <p className="text-sm font-semibold text-slate-700">Sin alertas</p>
+                                                <p className="text-xs text-slate-400 mt-1">Ningún equipo tiene el tóner crítico</p>
                                             </div>
                                         </div>
                                     </td>
@@ -167,11 +168,6 @@ export const TonerOperationalAlerts = () => {
                 </div>
             </DashboardCard>
 
-            <div className="bg-slate-50/50 border border-dashed border-slate-200 rounded-2xl py-6 text-center">
-                <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-[0.25em]">
-                    Centro Operativo de Consumibles SMIAB &bull; Sistema de Gestión de Activos
-                </p>
-            </div>
         </div>
     );
 };

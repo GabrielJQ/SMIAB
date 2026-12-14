@@ -63,14 +63,14 @@ export const ImportHistoryModal = ({ isOpen, onClose, onSuccess }: ImportHistory
                     </div>
                 ), { duration: 6000 });
             } else {
-                toast.success(`¡Éxito! Se procesaron ${data.processed} registros.`);
+                toast.success(`Listo. Se cargaron ${data.processed} registros.`);
             }
 
             onSuccess();
             onClose();
         } catch (error: any) {
             console.error('Upload error:', error);
-            const message = error.response?.data?.message || 'Error al subir el archivo';
+            const message = error.response?.data?.message || 'No se pudo subir el archivo';
             toast.error(message);
         } finally {
             setIsUploading(false);
@@ -91,10 +91,10 @@ export const ImportHistoryModal = ({ isOpen, onClose, onSuccess }: ImportHistory
             link.click();
             link.remove();
             
-            toast.success('Descargando plantilla...');
+            toast.success('Plantilla descargada');
         } catch (error) {
             console.error('Template download error:', error);
-            toast.error('Error al descargar la plantilla');
+            toast.error('No se pudo descargar la plantilla');
         }
     };
 

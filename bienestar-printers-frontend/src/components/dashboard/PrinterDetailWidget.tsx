@@ -93,8 +93,8 @@ export const PrinterDetailWidget = () => {
                 <div className="w-32 h-32 bg-slate-50 rounded-full flex items-center justify-center mb-6 animate-pulse">
                     <PrinterIcon className="w-16 h-16 opacity-20" />
                 </div>
-                <p className="text-lg font-bold uppercase tracking-[0.3em] text-center opacity-60">Selecciona un equipo</p>
-                <p className="text-sm font-medium text-slate-400 mt-2">Visualiza el estado de consumibles</p>
+                <p className="text-lg font-semibold text-center text-slate-400">Selecciona un equipo</p>
+                <p className="text-sm text-slate-400 mt-2">Para ver el estado del tóner y consumibles</p>
             </DashboardCard>
         );
     }
@@ -130,8 +130,10 @@ export const PrinterDetailWidget = () => {
                             <AlertTriangle className="w-6 h-6 text-red-600" />
                         </div>
                         <div className="flex-1">
-                            <h4 className="text-red-900 font-bold text-xs sm:text-sm uppercase tracking-wider mb-2">
-                                {alert.type === 'PREMATURE_CHANGE' ? 'ALERTA: CAMBIO PREMATURO DETECTADO' : 'ALERTA: INTERCAMBIO SOSPECHOSO'}
+                            <h4 className="text-red-900 font-semibold text-sm mb-2">
+                                {alert.type === 'PREMATURE_CHANGE'
+                                    ? 'Cambio de cartucho anticipado'
+                                    : 'Cambio de tóner inusual'}
                             </h4>
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-2 gap-x-6">
@@ -156,10 +158,10 @@ export const PrinterDetailWidget = () => {
                                 )}
                             </div>
 
-                            <p className="text-red-700/60 text-[10px] italic mt-2 max-w-xl">
+                            <p className="text-red-700/70 text-xs mt-2 max-w-xl">
                                 {alert.type === 'PREMATURE_CHANGE'
-                                    ? 'Se reemplazó el tóner mientras la unidad aún tenía vida útil operativa (>5%).'
-                                    : 'Se detectó una disminución drástica de nivel o el tóner instalado no cumple con el nivel de carga esperado.'}
+                                    ? 'Se cambió el cartucho cuando todavía quedaba tóner usable.'
+                                    : 'El nivel bajó de golpe o el cartucho nuevo no coincide con lo esperado.'}
                             </p>
                         </div>
                     </div>
@@ -224,7 +226,7 @@ export const PrinterDetailWidget = () => {
                     </div>
 
                     <div className="text-right">
-                        <p className="text-[10px] uppercase tracking-widest text-slate-400 font-semibold mb-1">Última Sincronización</p>
+                        <p className="text-xs text-slate-400 font-medium mb-1">Última actualización</p>
                         <p className="text-sm font-bold text-slate-600 capitalize flex items-center justify-end gap-2">
                             <Calendar className="w-4 h-4 text-guinda-700" />
                             {updateDate}
@@ -301,17 +303,17 @@ export const PrinterDetailWidget = () => {
 
                     {/* Action Area */}
                     <div className="w-full md:w-64 flex flex-col items-center justify-center p-6 bg-slate-50/50 rounded-2xl border border-slate-100 h-full min-h-[240px]">
-                        <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 text-center">
-                            Gestión de Consumibles
+                        <h3 className="text-sm font-semibold text-slate-600 mb-2 text-center">
+                            Solicitar consumible
                         </h3>
                         <p className="text-xs text-slate-500 text-center mb-6 min-h-[40px]">
                             {tonerLevel === null
-                                ? "Lectura no disponible"
+                                ? "No hay lectura disponible"
                                 : tonerLevel <= 33
-                                    ? "Nivel crítico. Es necesario un reemplazo de inmediato."
+                                    ? "El tóner está muy bajo. Conviene pedir un reemplazo."
                                     : tonerLevel <= 60
-                                        ? "Nivel bajo. Puedes solicitar un repuesto preventivo."
-                                        : "El nivel de tóner es adecuado. No requiere acción."}
+                                        ? "El tóner va bajando. Puedes pedir un repuesto preventivo."
+                                        : "El tóner está en buen nivel. No hace falta pedir nada."}
                         </p>
                         <button
                             disabled={tonerLevel === null || tonerLevel > 33 || !isOnline}
