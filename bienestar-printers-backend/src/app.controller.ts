@@ -1,30 +1,42 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, UseGuards } from '@nestjs/common';
+import { SupabaseAuthGuard } from './auth/guards/supabase-auth.guard';
+import { RolesGuard } from './auth/guards/roles.guard';
+import { Roles } from './auth/decorators/roles.decorator';
 import { SupabaseService } from './integrations/supabase/supabase.service';
 
 /**
  * @class AppController
- * @description Controlador base útil para verificaciones de salud (Health Checks) y rutas fundamentales de la aplicación.
+ * @description Rutas base y health checks. El diagnóstico de Supabase no expone filas de usuarios.
  */
 @Controller()
 export class AppController {
   constructor(private readonly supabaseService: SupabaseService) {}
 
   /**
-   * @method testSupabase
-   * @description Endpoint de diagnóstico (Health Check) para comprobar la conectividad del servidor backend con Supabase.
-   * Valida que la llave de servicio (Service Role Key) pueda realizar una consulta básica.
-   * @returns {Promise<{ok: boolean, error?: any, data?: any}>} El resultado de la prueba de conexión.
+   * Liveness público: solo confirma que el proceso responde.
+   */
+  @Get('health')
+  health() {
+    return { ok: true };
+  }
+
+  /**
+   * Diagnóstico de conectividad con Supabase.
+   * Restringido a administradores; no devuelve filas de la tabla users.
    */
   @Get('health/supabase')
+  @UseGuards(SupabaseAuthGuard, RolesGuard)
+  @Roles('super_admin', 'admin')
   async testSupabase() {
     const supabase = this.supabaseService.getAdminClient();
-
-    const { data, error } = await supabase.from('users').select('*').limit(2);
+    const { error, count } = await supabase
+      .from('users')
+      .select('id', { count: 'exact', head: true });
 
     if (error) {
-      return { ok: false, error };
+      return { ok: false, message: 'Supabase connection failed' };
     }
 
-    return { ok: true, data };
+    return { ok: true, reachable: true, usersCount: count ?? null };
   }
 }

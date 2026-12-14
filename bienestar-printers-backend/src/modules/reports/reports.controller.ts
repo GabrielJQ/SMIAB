@@ -38,7 +38,9 @@ export class ReportsController {
       await this.reportsExcelService.exportExcel(unitId, dto, res);
     } catch (error) {
       console.error('[ExportExcel Error]:', error);
-      res.status(500).json({ statusCode: 500, message: error.message, stack: error.stack });
+      const message =
+        error instanceof Error ? error.message : 'Error al generar el reporte';
+      res.status(500).json({ statusCode: 500, message });
     }
   }
 }

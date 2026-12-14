@@ -96,7 +96,31 @@ export class PrintersController {
    * @memberof PrintersController
    */
   @Post('history/upload')
-  @UseInterceptors(FileInterceptor('file'))
+  @Roles('super_admin', 'admin', 'collaborator')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB
+      fileFilter: (_req, file, cb) => {
+        const allowedMime = [
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          'application/vnd.ms-excel',
+          'application/octet-stream',
+        ];
+        const name = (file.originalname || '').toLowerCase();
+        const okExt = name.endsWith('.xlsx') || name.endsWith('.xls');
+        if (okExt && allowedMime.includes(file.mimetype)) {
+          cb(null, true);
+          return;
+        }
+        cb(
+          new BadRequestException(
+            'Solo se permiten archivos Excel (.xlsx / .xls) de hasta 5 MB',
+          ) as any,
+          false,
+        );
+      },
+    }),
+  )
   async uploadHistory(
     @CurrentUser('internal') user: UserJwtPayload,
     @UploadedFile() file: Express.Multer.File,
@@ -522,6 +546,7 @@ export class PrintersController {
   @ApiOperation({ summary: 'Registrar cambio manual de tóner' })
   @ApiParam({ name: 'id', description: 'ID de la impresora' })
   @ApiOkResponse({ description: 'Confirmación de registro' })
+  @Roles('super_admin', 'admin', 'collaborator')
   @Post(':id/toner-change')
   async registerManualTonerChange(
     @CurrentUser('internal') user: UserJwtPayload,
@@ -592,6 +617,7 @@ export class PrintersController {
    * @returns {Promise<void>}
    * @memberof PrintersController
    */
+  @Roles('super_admin', 'admin', 'collaborator')
   @Post(':id/request-consumables')
   async requestConsumables(
     @CurrentUser('internal') user: UserJwtPayload,
