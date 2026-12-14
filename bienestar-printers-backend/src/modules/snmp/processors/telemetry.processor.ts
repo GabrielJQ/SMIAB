@@ -6,6 +6,7 @@ import { PrinterStatusLog } from '../../printers/entities/printer-status-log.ent
 import { PrinterTonerChange } from '../../toners/entities/printer-toner-change.entity';
 import { UnitTechnician } from '../../printers/entities/unit-technician.entity';
 import { ReportsConsumablesService } from '../../reports/services/reports-consumables.service';
+import { getMexicoCityDateString } from '../../../common/utils/mexico-time';
 
 /**
  * @class TelemetryProcessor
@@ -62,12 +63,11 @@ export class TelemetryProcessor {
         order: { recordedAt: 'DESC' },
       });
 
-      const now = new Date();
-      const todayStr = now.toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
+      const todayStr = getMexicoCityDateString();
       let shouldSave = true;
 
       if (lastLog) {
-        const lastLogDateStr = lastLog.recordedAt.toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
+        const lastLogDateStr = getMexicoCityDateString(lastLog.recordedAt);
         if (lastLogDateStr === todayStr) {
           shouldSave = false;
         }

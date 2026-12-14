@@ -13,6 +13,7 @@ import { PrintersRepository } from './repositories/printers.repository';
 import { PrinterHistoryDto } from './dto/printer-history.dto';
 import { PrinterYearlySummaryDto } from './dto/printer-yearly-summary.dto';
 import { PrinterComparisonDto } from './dto/printer-comparison.dto';
+import { getMexicoCityDate } from '../../common/utils/mexico-time';
 
 @Injectable()
 export class PrintersStatsService {
@@ -200,8 +201,7 @@ export class PrintersStatsService {
   }
 
   async getUnitCombinedTopConsumers(userUnitId: string) {
-    const today = new Date();
-    const mxTime = new Date(today.toLocaleString('en-US', { timeZone: 'America/Mexico_City' }));
+    const mxTime = getMexicoCityDate();
     const targetYear = mxTime.getFullYear(), displayMonth = mxTime.getMonth() + 1; 
     let prevM = displayMonth - 1, prevY = targetYear; if (prevM === 0) { prevM = 12; prevY = targetYear - 1; }
 

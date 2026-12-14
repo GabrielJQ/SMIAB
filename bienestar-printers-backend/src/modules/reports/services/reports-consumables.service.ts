@@ -8,6 +8,7 @@ import puppeteer, { Page } from 'puppeteer';
 import pLimit from 'p-limit';
 import * as snmp from 'net-snmp';
 import { Printer } from '../../printers/entities/printer.entity';
+import { MEXICO_CITY_TZ } from '../../../common/utils/mexico-time';
 
 /**
  * Servicio encargado de la generación de reportes visuales y envío de correos institucionales.
@@ -104,13 +105,13 @@ export class ReportsConsumablesService {
     const status = printer.printerStatus?.toLowerCase() === 'online' ? 'EN LÍNEA' : 'SIN RESPUESTA';
     const readAt = printer.lastReadAt
       ? new Intl.DateTimeFormat('es-MX', {
-          timeZone: 'America/Mexico_City',
+          timeZone: MEXICO_CITY_TZ,
           dateStyle: 'medium',
           timeStyle: 'medium',
         }).format(printer.lastReadAt)
       : 'N/D';
     const generatedAt = new Intl.DateTimeFormat('es-MX', {
-      timeZone: 'America/Mexico_City',
+      timeZone: MEXICO_CITY_TZ,
       dateStyle: 'medium',
       timeStyle: 'medium',
     }).format(new Date());

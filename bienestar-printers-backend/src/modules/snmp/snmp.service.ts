@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
+import { Cron } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
@@ -12,6 +12,7 @@ import { SYS_DESCR_OID, SNMP_DRIVERS_CONFIG } from './constants/oids.constants';
 import * as snmp from 'net-snmp';
 import pLimit from 'p-limit';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
+import { getMexicoCityDate, MEXICO_CITY_TZ } from '../../common/utils/mexico-time';
 
 /**
  * Servicio encargado de la comunicación y recolección de datos vía SNMP (Simple Network Management Protocol).
@@ -146,7 +147,7 @@ export class SnmpService implements OnModuleInit {
   }
 
   private isWorkingHours(date = new Date()): boolean {
-    const mxTime = new Date(date.toLocaleString('en-US', { timeZone: 'America/Mexico_City' }));
+    const mxTime = getMexicoCityDate(date);
     if (!this.isWorkingDay(mxTime)) return false;
     const hour = mxTime.getHours();
     if (hour < 8 || hour >= 16) return false;
@@ -184,16 +185,14 @@ export class SnmpService implements OnModuleInit {
     return { year, month };
   }
 
-  @Cron('0 9 * * *', { timeZone: 'America/Mexico_City' })
+  @Cron('0 9 * * *', { timeZone: MEXICO_CITY_TZ })
   async scheduledSweep() {
     if (!this.isWorkingHours()) {
       this.logger.debug('Fuera de horario laboral. Omitiendo barrido SNMP.');
       return;
     }
 
-    const mxTime = new Date(
-      new Date().toLocaleString('en-US', { timeZone: 'America/Mexico_City' }),
-    );
+    const mxTime = getMexicoCityDate();
     const firstWorkingDay = this.isFirstWorkingDayOfMonth(mxTime);
 
     if (firstWorkingDay) {
@@ -330,7 +329,7 @@ export class SnmpService implements OnModuleInit {
     return randomStatus === 'online';
   }
 
-  @Cron('0 3 * * *', { timeZone: 'America/Mexico_City' })
+  @Cron('0 3 * * *', { timeZone: MEXICO_CITY_TZ })
   async cleanupOldData() {
     this.logger.log('Iniciando limpieza de mantenimiento (3:00 AM)...');
     try {
@@ -514,9 +513,7 @@ export class SnmpService implements OnModuleInit {
     forceUpdate: boolean = false,
     options?: { forPreviousMonth?: boolean },
   ) {
-    const mxTime = new Date(
-      date.toLocaleString('en-US', { timeZone: 'America/Mexico_City' }),
-    );
+    const mxTime = getMexicoCityDate(date);
 
     let targetYear = mxTime.getFullYear();
     let targetMonth = mxTime.getMonth() + 1; // 1-12

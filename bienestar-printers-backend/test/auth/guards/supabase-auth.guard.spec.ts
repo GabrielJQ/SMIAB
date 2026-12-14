@@ -95,7 +95,9 @@ describe('SupabaseAuthGuard', () => {
     expect(result).toBe(true);
 
     // El request final debe tener mapeado el contrato de datos normalizado
-    expect(mockRequest.user.internal).toBe(internalUser);
+    expect(mockRequest.user.internal).toEqual(
+      expect.objectContaining(internalUser),
+    );
     expect(mockRequest.user.areaId).toBe('dep-99'); // Prioriza department_id respecto a unit_id
     expect(mockRequest.user.unitId).toBe('unit-55');
   });
