@@ -187,7 +187,7 @@ export const GeneralStatsWidget = () => {
                                 <select
                                     value={selectedYear}
                                     onChange={(e) => setSelectedYear(Number(e.target.value))}
-                                    className="appearance-none cursor-pointer bg-white border border-slate-200 py-2 px-4 pr-9 rounded-xl text-[10px] font-bold text-slate-600 uppercase tracking-widest shadow-sm transition-all hover:border-guinda-200 focus:outline-none focus:ring-2 focus:ring-guinda-500/10 outline-none"
+                                    className="appearance-none cursor-pointer bg-white border border-slate-200 py-2 px-4 pr-9 rounded-xl text-sm text-slate-700 shadow-sm transition-all hover:border-guinda-200 focus:outline-none focus:ring-2 focus:ring-guinda-500/10 outline-none"
                                 >
                                     {years.map((y) => (
                                         <option key={y} value={y}>{y}</option>
@@ -198,7 +198,7 @@ export const GeneralStatsWidget = () => {
 
                             <button 
                                 onClick={() => setIsConfirmModalOpen(true)}
-                                className="flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white px-5 py-2 rounded-xl text-[10px] font-bold uppercase tracking-widest transition-all hover:shadow-md active:scale-95 shadow-sm"
+                                className="flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white px-5 py-2 rounded-xl text-sm font-medium transition-all hover:shadow-md active:scale-95 shadow-sm"
                             >
                                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
                                 Cierre mensual

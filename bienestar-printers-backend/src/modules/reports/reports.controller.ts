@@ -32,7 +32,7 @@ export class ReportsController {
     @Res() res: Response
   ) {
     const unitId = user.unitId || user.areaId;
-    if (!unitId) throw new ForbiddenException('User has no unit assigned');
+    if (!unitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
     
     try {
       await this.reportsExcelService.exportExcel(unitId, dto, res);

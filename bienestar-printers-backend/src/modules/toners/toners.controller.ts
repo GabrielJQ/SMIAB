@@ -70,7 +70,7 @@ export class TonersController {
     @Query('month') month: string,
   ) {
     const unitId = user.unitId || user.areaId;
-    if (!unitId) throw new ForbiddenException('User has no unit assigned');
+    if (!unitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
     return this.tonersService.getUnitHistory(unitId, {
       startYear: year ? parseInt(year) : undefined,
       startMonth: month ? parseInt(month) : undefined,
@@ -116,7 +116,7 @@ export class TonersController {
     @Query('month') month: string,
   ) {
     const unitId = user.unitId || user.areaId;
-    if (!unitId) throw new ForbiddenException('User has no unit assigned');
+    if (!unitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
     return this.tonersService.getPrinterHistory(id, unitId, {
       startYear: year ? parseInt(year) : undefined,
       startMonth: month ? parseInt(month) : undefined,
@@ -157,7 +157,7 @@ export class TonersController {
     @Query('month') month?: string,
   ) {
     const unitId = user.unitId || user.areaId;
-    if (!unitId) throw new ForbiddenException('User has no unit assigned');
+    if (!unitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
 
     return this.tonersService.getUnitTopConsumers(unitId, {
       startYear: year ? parseInt(year, 10) : undefined,

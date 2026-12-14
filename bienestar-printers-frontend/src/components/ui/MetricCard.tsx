@@ -33,7 +33,7 @@ export const MetricCard: React.FC<MetricCardProps> = ({
             <div>
                 <div className="flex items-center gap-2 mb-1">
                     {Icon && <Icon className="w-3 h-3 text-guinda-700" />}
-                    <div className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{title}</div>
+                    <div className="text-xs font-medium text-slate-500">{title}</div>
                 </div>
 
                 <div className={cn("text-3xl font-black text-slate-900 leading-none tracking-tight", valueClassName)}>

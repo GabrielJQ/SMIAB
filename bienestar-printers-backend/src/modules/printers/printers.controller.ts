@@ -160,7 +160,7 @@ export class PrintersController {
     @Res() res: any,
   ) {
     const unitId = user.unitId || user.areaId;
-    if (!unitId) throw new ForbiddenException('User has no unit assigned');
+    if (!unitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
 
     const buffer = await this.printersExcelService.getExcelTemplate(year, unitId);
 
@@ -202,7 +202,7 @@ export class PrintersController {
     @Query('month') month: string,
   ) {
     const unitId = user.unitId || user.areaId;
-    if (!unitId) throw new ForbiddenException('User has no unit assigned');
+    if (!unitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
 
     return this.printersStatsService.getUnitHistory(
       unitId,
@@ -219,7 +219,7 @@ export class PrintersController {
   @Get('unit/status')
   async getOperationalStatus(@CurrentUser('internal') user: UserJwtPayload) {
     const userUnitId = user.unitId || user.areaId;
-    if (!userUnitId) throw new ForbiddenException('User has no unit assigned');
+    if (!userUnitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
     return this.printersService.getOperationalStatus(userUnitId);
   }
 
@@ -245,7 +245,7 @@ export class PrintersController {
     @Query('month') month: string,
   ) {
     const userUnitId = user.unitId || user.areaId;
-    if (!userUnitId) throw new ForbiddenException('User has no unit assigned');
+    if (!userUnitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
 
     return this.printersStatsService.getUnitTonerStats(
       userUnitId,
@@ -264,7 +264,7 @@ export class PrintersController {
     @CurrentUser('internal') user: UserJwtPayload,
   ) {
     const unitId = user.unitId || user.areaId;
-    if (!unitId) throw new ForbiddenException('User has no unit assigned');
+    if (!unitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
     return this.printersStatsService.getUnitCombinedTopConsumers(unitId);
   }
 
@@ -282,7 +282,7 @@ export class PrintersController {
     @Query('month') month: string,
   ) {
     const unitId = user.unitId || user.areaId;
-    if (!unitId) throw new ForbiddenException('User has no unit assigned');
+    if (!unitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
     return this.printersStatsService.getUnitTopPrintConsumers(
       unitId,
       parseInt(year || new Date().getFullYear().toString()),
@@ -300,7 +300,7 @@ export class PrintersController {
   @Get('unit/attention-required')
   async getAttentionRequired(@CurrentUser('internal') user: UserJwtPayload) {
     const userUnitId = user.unitId || user.areaId;
-    if (!userUnitId) throw new ForbiddenException('User has no unit assigned');
+    if (!userUnitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
     return this.printersStatsService.getPrintersRequiringAttention(userUnitId);
   }
 
@@ -315,7 +315,7 @@ export class PrintersController {
   async getByUnit(@CurrentUser('internal') user: UserJwtPayload) {
     const unitId = user.unitId || user.areaId;
     if (!unitId) {
-      throw new ForbiddenException('User has no unit assigned');
+      throw new ForbiddenException('El usuario no tiene una unidad asignada');
     }
     return this.printersService.getPrintersByUnit(unitId);
   }
@@ -327,7 +327,7 @@ export class PrintersController {
   @Get('unit/technician')
   async getUnitTechnician(@CurrentUser('internal') user: UserJwtPayload) {
     const unitId = user.unitId || user.areaId;
-    if (!unitId) throw new ForbiddenException('User has no unit assigned');
+    if (!unitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
     return this.printersService.getUnitTechnicianEmail(unitId);
   }
 
@@ -367,7 +367,7 @@ export class PrintersController {
     @Query('endMonth') endMonth?: string,
   ) {
     if (!user?.areaId)
-      throw new ForbiddenException('User has no area assigned');
+      throw new ForbiddenException('El usuario no tiene un área asignada');
 
     return this.printersStatsService.getPrinterHistory(id, user.areaId, {
       startYear: startYear ? parseInt(startYear) : undefined,
@@ -388,7 +388,7 @@ export class PrintersController {
     @Param('id') id: string,
   ) {
     if (!user?.areaId)
-      throw new ForbiddenException('User has no area assigned');
+      throw new ForbiddenException('El usuario no tiene un área asignada');
     return this.printersStatsService.getMonthlyStats(id, user.areaId);
   }
 
@@ -414,7 +414,7 @@ export class PrintersController {
     @Param('year', ParseIntPipe) year: number,
   ) {
     if (!user?.areaId)
-      throw new ForbiddenException('User has no area assigned');
+      throw new ForbiddenException('El usuario no tiene un área asignada');
 
     return this.printersStatsService.getPrinterYearlySummary(id, user.areaId, year);
   }
@@ -438,7 +438,7 @@ export class PrintersController {
     @Query('months') months?: string,
   ) {
     if (!user?.areaId)
-      throw new ForbiddenException('User has no area assigned');
+      throw new ForbiddenException('El usuario no tiene un área asignada');
 
     const monthsLimit = months ? parseInt(months) : 3;
     return this.printersStatsService.getPrinterComparison(
@@ -459,7 +459,7 @@ export class PrintersController {
     @Param('id') id: string,
   ) {
     if (!user?.areaId)
-      throw new ForbiddenException('User has no area assigned');
+      throw new ForbiddenException('El usuario no tiene un área asignada');
 
     return this.printersStatsService.getTonerHistory(id, user.areaId);
   }
@@ -477,7 +477,7 @@ export class PrintersController {
     @Param('id') id: string,
   ) {
     const unitId = user.unitId || user.areaId;
-    if (!unitId) throw new ForbiddenException('User has no unit assigned');
+    if (!unitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
     return this.printersService.getActiveAlerts(id, unitId);
   }
 
@@ -491,7 +491,7 @@ export class PrintersController {
     @Param('alertId') alertId: string,
   ) {
     const unitId = user.unitId || user.areaId;
-    if (!unitId) throw new ForbiddenException('User has no unit assigned');
+    if (!unitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
     return this.printersService.resolveAlert(alertId, unitId);
   }
 
@@ -511,7 +511,7 @@ export class PrintersController {
   async getAll(@CurrentUser('internal') user: UserJwtPayload) {
     const areaId = user.departmentId || user.areaId;
     if (!areaId) {
-      throw new ForbiddenException('User has no area assigned');
+      throw new ForbiddenException('El usuario no tiene un área asignada');
     }
     return this.printersService.getPrintersByUserArea(areaId);
   }
@@ -532,12 +532,12 @@ export class PrintersController {
   ) {
     const unitId = user.unitId || user.areaId;
     if (!unitId) {
-      throw new ForbiddenException('User has no unit assigned');
+      throw new ForbiddenException('El usuario no tiene una unidad asignada');
     }
     const printer = await this.printersService.getPrinterById(id, unitId);
 
     if (!printer) {
-      throw new NotFoundException('Printer not found');
+      throw new NotFoundException('Impresora no encontrada');
     }
 
     return printer;
@@ -553,7 +553,7 @@ export class PrintersController {
     @Param('id') id: string,
   ) {
     const unitId = user.unitId || user.areaId;
-    if (!unitId) throw new ForbiddenException('User has no unit assigned');
+    if (!unitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
 
     return this.printersService.registerManualTonerChange(id, unitId);
   }
@@ -571,7 +571,7 @@ export class PrintersController {
   @Post('sync')
   async syncAll(@CurrentUser('internal') user: UserJwtPayload) {
     const unitId = user.unitId || user.areaId;
-    if (!unitId) throw new ForbiddenException('User has no unit assigned');
+    if (!unitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
     return this.snmpService.forcePrinterUpdate(undefined, unitId);
   }
 
@@ -581,7 +581,7 @@ export class PrintersController {
   @Post('sync/monthly-closing')
   async forceMonthlyClosing(@CurrentUser('internal') user: UserJwtPayload) {
     const unitId = user.unitId || user.areaId;
-    if (!unitId) throw new ForbiddenException('User has no unit assigned');
+    if (!unitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
     return this.snmpService.forceMonthlyClosing(undefined, unitId);
   }
 
@@ -598,7 +598,7 @@ export class PrintersController {
     @Param('id') id: string,
   ) {
     const unitId = user.unitId || user.areaId;
-    if (!unitId) throw new ForbiddenException('User has no unit assigned');
+    if (!unitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
     return this.snmpService.forcePrinterUpdate(id, unitId);
   }
 
@@ -625,10 +625,10 @@ export class PrintersController {
     @Body('email') email: string,
   ) {
     const unitId = user.unitId || user.areaId;
-    if (!unitId) throw new ForbiddenException('User has no unit assigned');
+    if (!unitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
 
     const printer = await this.printersService.getPrinterById(id, unitId);
-    if (!printer) throw new NotFoundException('Printer not found');
+    if (!printer) throw new NotFoundException('Impresora no encontrada');
 
     // Por defecto se envía al técnico de la unidad; el correo del body tiene prioridad.
     const technician = await this.printersService.getUnitTechnicianEmail(unitId);

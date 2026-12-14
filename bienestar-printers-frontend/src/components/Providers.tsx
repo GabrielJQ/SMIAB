@@ -20,7 +20,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
             <Toaster
                 position="top-right"
                 toastOptions={{
-                    className: 'text-xs font-black uppercase tracking-widest',
+                    className: 'text-sm font-medium',
                     duration: 4000,
                     style: {
                         borderRadius: '1rem',

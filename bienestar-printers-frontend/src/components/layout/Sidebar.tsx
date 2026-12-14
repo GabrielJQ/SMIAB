@@ -193,7 +193,7 @@ export const Sidebar: React.FC = () => {
                                 {unitName || "ALIMENTACIÓN BIENESTAR"}
                             </h2>
                             <div className="flex items-center gap-2">
-                                <div className="text-[10px] uppercase font-medium text-slate-400 tracking-[0.1em] hidden md:block">SMIAB Bienestar</div>
+                                <div className="text-xs font-medium text-slate-400 hidden md:block">SMIAB</div>
                                 <button
                                     onClick={() => setMobileMenuOpen(false)}
                                     className="md:hidden p-1 text-slate-400 hover:text-guinda-700 transition-colors"
@@ -283,7 +283,7 @@ export const Sidebar: React.FC = () => {
                             onClick={handleGlobalSync}
                             disabled={syncStatus !== 'idle'}
                             className={cn(
-                                "w-full py-3 px-4 rounded-xl font-bold uppercase tracking-[0.15em] text-[10px] transition-all duration-500 shadow-lg flex items-center justify-center gap-3 active:scale-[0.97]",
+                                "w-full py-3 px-4 rounded-xl font-semibold text-sm transition-all duration-500 shadow-lg flex items-center justify-center gap-3 active:scale-[0.97]",
                                 syncStatus === 'idle' && "bg-guinda-600 text-white hover:bg-guinda-700 shadow-guinda-600/20",
                                 syncStatus === 'syncing' && "bg-slate-200 text-slate-500 cursor-not-allowed shadow-none",
                                 syncStatus === 'success' && "bg-emerald-500 text-white shadow-emerald-500/20"
@@ -300,7 +300,7 @@ export const Sidebar: React.FC = () => {
                         <div>
                             <div className="flex items-center gap-2 mb-3 px-1">
                                 <Activity className="w-3.5 h-3.5 text-guinda-700" />
-                                <h3 className="text-[10px] font-bold text-slate-500 uppercase tracking-widest whitespace-nowrap">Unidad {unitName || "Oaxaca"}</h3>
+                                <h3 className="text-xs font-medium text-slate-500 whitespace-nowrap">Unidad {unitName || "Oaxaca"}</h3>
                             </div>
                             <div className="grid grid-cols-3 gap-2">
                                 <div className="bg-white/40 border border-slate-100 p-2 rounded-lg text-center">

@@ -51,11 +51,11 @@ export class SupabaseAuthGuard
     const supabaseUser = request.user as SupabaseUser;
 
     if (!supabaseUser?.sub) {
-      throw new UnauthorizedException('Invalid Supabase token');
+      throw new UnauthorizedException('Sesión no válida. Vuelve a iniciar sesión');
     }
 
     if (!supabaseUser.email) {
-      throw new UnauthorizedException('Email is required');
+      throw new UnauthorizedException('El correo es obligatorio');
     }
 
     // 3️⃣ Buscar usuario interno
@@ -71,7 +71,7 @@ export class SupabaseAuthGuard
     // significa que ya no tiene acceso.
     if (!internalUser) {
       throw new UnauthorizedException(
-        'El usuario no existe en el sistema central SAI',
+        'Tu usuario no está registrado en el sistema. Contacta a soporte.',
       );
     }
 

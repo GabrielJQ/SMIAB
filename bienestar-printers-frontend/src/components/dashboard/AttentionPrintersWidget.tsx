@@ -231,7 +231,7 @@ export const AttentionPrintersWidget: React.FC = () => {
                 className="p-5 md:p-6 flex flex-col h-auto bg-white"
             >
                 <div className="flex items-center gap-2 mb-4 shrink-0">
-                    <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest flex items-center gap-2 min-w-0">
+                    <h3 className="text-sm font-semibold text-slate-700 flex items-center gap-2 min-w-0">
                         <AlertTriangle className="w-4 h-4 text-guinda-600 shrink-0" />
                         <span>Atención</span>
                         <span className="ml-1 bg-guinda-600 text-white px-2 py-0.5 rounded-full text-[10px] tracking-tight shrink-0">
@@ -241,7 +241,7 @@ export const AttentionPrintersWidget: React.FC = () => {
                 </div>
 
                 <div className="flex items-center gap-2 mb-3 shrink-0 flex-wrap">
-                    <label className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-slate-500 cursor-pointer select-none">
+                    <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-500 cursor-pointer select-none">
                         <input
                             type="checkbox"
                             checked={allSelected}
@@ -261,7 +261,7 @@ export const AttentionPrintersWidget: React.FC = () => {
                                 setResolveMode('selected');
                                 setBulkOpen(true);
                             }}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest bg-guinda-700 text-white hover:bg-guinda-800 disabled:opacity-50"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-guinda-700 text-white hover:bg-guinda-800 disabled:opacity-50"
                         >
                             <CheckCheck size={12} />
                             Atender ({selectedIds.size})
@@ -275,7 +275,7 @@ export const AttentionPrintersWidget: React.FC = () => {
                             setResolveMode('all');
                             setBulkOpen(true);
                         }}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest border border-slate-200 text-slate-600 hover:border-guinda-200 hover:text-guinda-700 hover:bg-guinda-50 disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 text-slate-600 hover:border-guinda-200 hover:text-guinda-700 hover:bg-guinda-50 disabled:opacity-50"
                     >
                         <CheckCheck size={12} />
                         Atender todas
@@ -311,10 +311,10 @@ export const AttentionPrintersWidget: React.FC = () => {
                                 >
                                     <div className="flex items-start justify-between gap-2 mb-1">
                                         <div className="flex flex-col min-w-0 pr-2">
-                                            <span className="text-[11px] font-bold text-slate-800 uppercase tracking-tight line-clamp-2 break-words">
+                                            <span className="text-sm font-medium text-slate-800 line-clamp-2 break-words">
                                                 {alert.printer.name}
                                             </span>
-                                            <span className="text-[9px] font-semibold text-slate-400 uppercase tracking-widest line-clamp-1">
+                                            <span className="text-xs text-slate-400 line-clamp-1">
                                                 {alert.printer.area}
                                             </span>
                                         </div>
@@ -327,11 +327,11 @@ export const AttentionPrintersWidget: React.FC = () => {
 
                                     <div className="flex items-center justify-between mt-1">
                                         <span
-                                            className={`text-[8px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded-md border ${getAlertColor(alert.type)}`}
+                                            className={`text-[10px] font-medium px-1.5 py-0.5 rounded-md border ${getAlertColor(alert.type)}`}
                                         >
                                             {getAlertLabel(alert.type)}
                                         </span>
-                                        <span className="text-[9px] font-bold text-guinda-600 uppercase tracking-widest flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                        <span className="text-xs font-medium text-guinda-600 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                                             Ver <ArrowRight size={10} />
                                         </span>
                                     </div>

@@ -130,7 +130,7 @@ export const TonerOperationalAlerts = () => {
                                                     <button
                                                         onClick={() => mutation.mutate(printer.id)}
                                                         disabled={mutation.isPending}
-                                                        className="bg-emerald-600 text-white px-4 py-2 rounded-xl text-[10px] font-bold uppercase tracking-widest hover:bg-emerald-700 shadow-lg shadow-emerald-600/20 flex items-center gap-2 transform active:scale-95 transition-all"
+                                                        className="bg-emerald-600 text-white px-4 py-2 rounded-xl text-xs font-semibold hover:bg-emerald-700 shadow-lg shadow-emerald-600/20 flex items-center gap-2 transform active:scale-95 transition-all"
                                                     >
                                                         {mutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <CheckCircle2 className="w-3 h-3" />}
                                                         Confirmar
@@ -139,7 +139,7 @@ export const TonerOperationalAlerts = () => {
                                             ) : (
                                                 <button
                                                     onClick={() => setIsConfirming(printer.id)}
-                                                    className="inline-flex items-center gap-2 bg-slate-50 border border-slate-200 text-slate-600 px-4 py-2 rounded-lg text-[10px] font-bold uppercase tracking-widest hover:border-guinda-200 hover:bg-guinda-50/30 hover:text-guinda-700 transition-all"
+                                                    className="inline-flex items-center gap-2 bg-slate-50 border border-slate-200 text-slate-600 px-4 py-2 rounded-lg text-xs font-medium hover:border-guinda-200 hover:bg-guinda-50/30 hover:text-guinda-700 transition-all"
                                                 >
                                                     <RefreshCw className="w-3 h-3 opacity-60" />
                                                     Registrar cambio

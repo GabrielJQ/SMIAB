@@ -17,18 +17,18 @@ export class PrintersAccessService {
    */
   async validatePrinterAccess(printerId: string, userUnitId: string) {
     if (!userUnitId) {
-      throw new ForbiddenException('User has no unit assigned');
+      throw new ForbiddenException('El usuario no tiene una unidad asignada');
     }
 
     const row = await this.printersRepository.getPrinterByIdQuery(printerId);
     if (!row) {
-      throw new BadRequestException('Printer not found');
+      throw new BadRequestException('Impresora no encontrada');
     }
 
     const printerUnitId = row.unitId;
 
     if (printerUnitId?.toString() !== userUnitId.toString()) {
-      throw new ForbiddenException('Access to printer denied (Different Unit)');
+      throw new ForbiddenException('No tienes acceso a esta impresora (otra unidad)');
     }
 
     return row;

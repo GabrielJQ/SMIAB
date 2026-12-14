@@ -52,15 +52,15 @@ describe('SupabaseAuthGuard', () => {
     );
   });
 
-  it('debería arrojar "Email is required" o "Invalid Supabase token" si la data del token viene incompleta', async () => {
+  it('debería arrojar "El correo es obligatorio" o "Sesión no válida. Vuelve a iniciar sesión" si la data del token viene incompleta', async () => {
     mockRequest.user = { sub: 'auth-123' }; // falta email
     await expect(guard.canActivate(mockContext)).rejects.toThrow(
-      'Email is required',
+      'El correo es obligatorio',
     );
 
     mockRequest.user = { email: 'admin@smiab.com' }; // falta sub
     await expect(guard.canActivate(mockContext)).rejects.toThrow(
-      'Invalid Supabase token',
+      'Sesión no válida. Vuelve a iniciar sesión',
     );
   });
 

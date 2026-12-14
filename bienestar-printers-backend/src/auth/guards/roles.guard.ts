@@ -42,11 +42,11 @@ export class RolesGuard implements CanActivate {
     const internalUser = request.user?.internal;
 
     if (!internalUser) {
-      throw new ForbiddenException('Internal user missing');
+      throw new ForbiddenException('No se encontró el usuario interno');
     }
 
     if (!requiredRoles.includes(internalUser.role)) {
-      throw new ForbiddenException('Insufficient role');
+      throw new ForbiddenException('No tienes permiso para esta acción');
     }
 
     return true;

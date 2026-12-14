@@ -35,7 +35,7 @@ export const TopPrintingVolumeWidget = () => {
     return (
         <div className="flex flex-col gap-6 h-full">
             <div className="flex justify-between items-center bg-white p-4 rounded-3xl shadow-sm border border-slate-100 shrink-0">
-                <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest leading-none">Periodo</h3>
+                <h3 className="text-sm font-semibold text-slate-600 leading-none">Periodo</h3>
                 <MonthYearFilter 
                     month={selectedMonth}
                     year={selectedYear}
@@ -84,7 +84,7 @@ export const TopPrintingVolumeWidget = () => {
                     ) : (!topPrinters || topPrinters.length === 0) ? (
                         <div className="flex-1 flex flex-col items-center justify-center opacity-50 min-h-[400px]">
                             <Activity className="w-12 h-12 text-slate-300 mb-4" />
-                            <p className="text-sm font-bold text-slate-300 uppercase tracking-widest text-center">Sin datos en el periodo</p>
+                            <p className="text-sm text-slate-400 text-center">Sin datos en el periodo</p>
                         </div>
                     ) : (
                         <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar flex flex-col gap-5 min-h-0">

@@ -65,7 +65,7 @@ describe('PrintersService', () => {
 
     it('debería lanzar error si no se proporciona userUnitId', async () => {
       await expect(service.getOperationalStatus('')).rejects.toThrow(
-        'User has no unit assigned',
+        'El usuario no tiene una unidad asignada',
       );
     });
   });

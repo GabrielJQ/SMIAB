@@ -137,7 +137,7 @@ export class PrintersStatsService {
   }
 
   async getUnitHistory(userUnitId: string, year: number, month: number) {
-    if (!userUnitId) throw new ForbiddenException('User has no unit assigned');
+    if (!userUnitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
     const rows = await this.printersRepository.getUnitHistoryQuery(userUnitId, year, month);
     const today = new Date(), currentYear = today.getFullYear(), currentMonth = today.getMonth() + 1;
 
@@ -160,7 +160,7 @@ export class PrintersStatsService {
   }
 
   async getUnitTonerStats(userUnitId: string, year: number, month: number) {
-    if (!userUnitId) throw new ForbiddenException('User has no unit assigned');
+    if (!userUnitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
     const rawData = await this.printerRepository.manager.createQueryBuilder(PrinterTonerChange, 'toner')
       .innerJoin('toner.printer', 'printer')
       .select('EXTRACT(YEAR FROM toner.changed_at)', 'year').addSelect('EXTRACT(MONTH FROM toner.changed_at)', 'month')
@@ -176,7 +176,7 @@ export class PrintersStatsService {
   }
 
   async getUnitTopPrintConsumers(userUnitId: string, year: number, month: number) {
-    if (!userUnitId) throw new ForbiddenException('User has no unit assigned');
+    if (!userUnitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
     const rawData = await this.printerMonthlyStatRepository.createQueryBuilder('stats').innerJoin('stats.printer', 'printer')
       .select('printer.assetId', 'printerId').addSelect('printer.namePrinter', 'name')
       .addSelect('CAST(SUM(stats.print_total_delta) AS INTEGER)', 'totalImpressions')
@@ -239,7 +239,7 @@ export class PrintersStatsService {
   }
 
   async getPrintersRequiringAttention(userUnitId: string) {
-    if (!userUnitId) throw new ForbiddenException('User has no unit assigned');
+    if (!userUnitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
     const alerts = await this.alertRepository.find({
       where: { status: 'PENDING', printer: { unitId: userUnitId } },
       relations: ['printer', 'printer.department'],

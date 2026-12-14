@@ -206,7 +206,7 @@ export const ImportHistoryModal = ({ isOpen, onClose, onSuccess }: ImportHistory
                         <button 
                             onClick={handleDownloadTemplate}
                             disabled={isUploading}
-                            className="w-full py-5 rounded-[1.5rem] font-black uppercase tracking-[0.25em] text-[10px] text-slate-500 hover:text-guinda-700 hover:bg-guinda-50 transition-all flex items-center justify-center gap-3 border border-slate-100"
+                            className="w-full py-4 rounded-[1.5rem] font-medium text-sm text-slate-500 hover:text-guinda-700 hover:bg-guinda-50 transition-all flex items-center justify-center gap-3 border border-slate-100"
                         >
                             <Upload className="w-4 h-4 rotate-180" />
                             Descargar formato {year}

@@ -94,7 +94,7 @@ export const ExportReportModal = () => {
                                     : 'border-slate-100 bg-white text-slate-400 hover:border-guinda-200 hover:text-guinda-700'}`}
                         >
                             <CalendarRange className="w-6 h-6" />
-                            <span className="text-[10px] font-black uppercase tracking-widest">Mensual</span>
+                            <span className="text-sm font-semibold">Mensual</span>
                         </button>
                         <button
                             onClick={() => setType('yearly')}
@@ -104,7 +104,7 @@ export const ExportReportModal = () => {
                                     : 'border-slate-100 bg-white text-slate-400 hover:border-oro-200 hover:text-oro-600'}`}
                         >
                             <FileSpreadsheet className="w-6 h-6" />
-                            <span className="text-[10px] font-black uppercase tracking-widest">Anual</span>
+                            <span className="text-sm font-semibold">Anual</span>
                         </button>
                     </div>
 
@@ -116,7 +116,7 @@ export const ExportReportModal = () => {
                                 <select 
                                     value={month}
                                     onChange={(e) => setMonth(Number(e.target.value))}
-                                    className="w-full bg-slate-50 border-2 border-slate-100 text-slate-700 text-sm font-bold rounded-2xl px-4 py-3 outline-none focus:border-guinda-500 focus:bg-white transition-all uppercase tracking-wider"
+                                    className="w-full bg-slate-50 border-2 border-slate-100 text-slate-700 text-sm font-medium rounded-2xl px-4 py-3 outline-none focus:border-guinda-500 focus:bg-white transition-all"
                                 >
                                     {MONTH_NAMES.map((name, index) => (
                                         <option key={index + 1} value={index + 1}>{name}</option>
@@ -130,7 +130,7 @@ export const ExportReportModal = () => {
                             <select 
                                 value={year}
                                 onChange={(e) => setYear(Number(e.target.value))}
-                                className="w-full bg-slate-50 border-2 border-slate-100 text-slate-700 text-sm font-bold rounded-2xl px-4 py-3 outline-none focus:border-guinda-500 focus:bg-white transition-all uppercase tracking-wider"
+                                className="w-full bg-slate-50 border-2 border-slate-100 text-slate-700 text-sm font-medium rounded-2xl px-4 py-3 outline-none focus:border-guinda-500 focus:bg-white transition-all"
                             >
                                 {years.map((y) => (
                                     <option key={y} value={y}>{y}</option>
@@ -145,7 +145,7 @@ export const ExportReportModal = () => {
                             onClick={handleDownload}
                             disabled={isDownloading}
                             className={`
-                                w-full py-5 rounded-[1.5rem] font-black uppercase tracking-[0.35em] text-[11px] transition-all flex items-center justify-center gap-3 shadow-xl
+                                w-full py-4 rounded-[1.5rem] font-semibold text-sm transition-all flex items-center justify-center gap-3 shadow-xl
                                 ${isDownloading 
                                     ? 'bg-slate-100 text-slate-400 cursor-not-allowed shadow-none' 
                                     : 'bg-guinda-700 text-white hover:bg-guinda-800 hover:scale-[1.02] active:scale-[0.98] shadow-guinda-700/40'}

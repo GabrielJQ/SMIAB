@@ -57,7 +57,7 @@ export class PrintersService {
   }
 
   async getPrintersByUnit(userUnitId: string) {
-    if (!userUnitId) throw new ForbiddenException('User has no unit assigned');
+    if (!userUnitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
     const rows = await this.printersRepository.getPrintersByUnitQuery(userUnitId);
     if (!rows) return [];
     return rows.map((row) => new PrinterSummaryDto(row));
@@ -68,7 +68,7 @@ export class PrintersService {
    * de las notificaciones / solicitudes de consumibles.
    */
   async getUnitTechnicianEmail(userUnitId: string): Promise<{ email: string | null; name: string | null }> {
-    if (!userUnitId) throw new ForbiddenException('User has no unit assigned');
+    if (!userUnitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
 
     const technician = await this.unitTechnicianRepository
       .createQueryBuilder('ut')
@@ -99,11 +99,11 @@ export class PrintersService {
       detectionType: 'manual',
     });
     await this.tonerChangeRepository.save(change);
-    return { success: true, message: 'Manual toner change registered' };
+    return { success: true, message: 'Cambio de tóner registrado' };
   }
 
   async getOperationalStatus(userUnitId: string) {
-    if (!userUnitId) throw new ForbiddenException('User has no unit assigned');
+    if (!userUnitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
     const startOfToday = new Date();
     startOfToday.setHours(0, 0, 0, 0);
 
@@ -131,12 +131,12 @@ export class PrintersService {
 
   async resolveAlert(alertId: string, userUnitId: string) {
     const alert = await this.alertRepository.findOne({ where: { id: alertId }, relations: ['printer'] });
-    if (!alert) throw new BadRequestException('Alert not found');
+    if (!alert) throw new BadRequestException('Alerta no encontrada');
     await this.accessService.validatePrinterAccess(alert.printerId, userUnitId);
 
     alert.status = 'RESOLVED';
     alert.resolvedAt = new Date();
     await this.alertRepository.save(alert);
-    return { success: true, message: 'Alert resolved successfully' };
+    return { success: true, message: 'Alerta marcada como atendida' };
   }
 }

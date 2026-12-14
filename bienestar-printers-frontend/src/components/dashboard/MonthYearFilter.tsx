@@ -39,7 +39,7 @@ export const MonthYearFilter: React.FC<MonthYearFilterProps> = ({
         "appearance-none cursor-pointer",
         "bg-white border-2 border-guinda-700/10",
         "py-2 rounded-xl",
-        "text-[10px] font-black text-slate-600 uppercase tracking-widest",
+        "text-sm font-medium text-slate-700",
         "shadow-sm transition-all duration-200",
         "hover:border-guinda-700/30 hover:bg-guinda-50/30",
         "focus:outline-none focus:ring-2 focus:ring-guinda-500/20 focus:border-guinda-500",
