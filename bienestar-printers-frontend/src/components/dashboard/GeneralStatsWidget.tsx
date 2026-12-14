@@ -7,21 +7,20 @@ import { PrinterComparison } from '@/types/printer';
 import { Globe, FileUp, ChevronDown, Download, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { DashboardCard } from '@/components/ui/DashboardCard';
 import { BaseBarChart } from '@/components/ui/charts/BaseBarChart';
-import { CHART_COLORS, MONTH_NAMES } from '@/lib/constants';
-import { ImportHistoryModal } from './ImportHistoryModal';
+import { BRAND, CHART_COLORS, MONTH_NAMES } from '@/lib/constants';
 import { useModalStore } from '@/store/useModalStore';
 import { useExportModalStore } from '@/store/useExportModalStore';
 import { toast } from 'react-hot-toast';
 import { ConfirmActionModal } from '@/components/ui/ConfirmActionModal';
 import {
-    ComposedChart,
-    Area,
-    Line,
+    BarChart,
+    Bar,
     XAxis,
     YAxis,
     CartesianGrid,
     Tooltip,
-    ResponsiveContainer
+    ResponsiveContainer,
+    Legend,
 } from 'recharts';
 
 const fetchUnitHistory = async (year: number): Promise<{currentYear: PrinterComparison[], previousYear: PrinterComparison[]}> => {
@@ -42,7 +41,6 @@ interface ChartData {
     previousValue: number;
     color: string;
     fullName?: string;
-    trendValue?: number;
     monthOverMonthDelta?: number;
 }
 
@@ -93,7 +91,6 @@ export const GeneralStatsWidget = () => {
                 fullName: `${MONTH_NAMES[index]} ${selectedYear}`,
                 value: value,
                 previousValue: previousValue,
-                trendValue: value > 0 ? value + (value * 0.05) : 0, // Visual trend line slightly above
                 monthOverMonthDelta: monthOverMonthDelta,
                 color: CHART_COLORS[index % CHART_COLORS.length]
             };
@@ -106,21 +103,21 @@ export const GeneralStatsWidget = () => {
     if (isLoading) return (
         <DashboardCard className="flex flex-col items-center justify-center font-bold text-slate-400 italic">
             <div className="w-12 h-12 border-4 border-slate-100 border-t-slate-400 rounded-full animate-spin mb-4"></div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.2em] leading-relaxed text-center text-slate-400">Consolidando<br />Datos Globales...</p>
+            <p className="text-sm text-slate-500 text-center">Cargando producción…</p>
         </DashboardCard>
     );
 
     const handleManualClose = async () => {
         setIsExecutingClosure(true);
-        const toastId = toast.loading('Ejecutando cierre mensual...');
+        const toastId = toast.loading('Guardando el cierre del mes…');
         try {
             await api.post('/printers/sync/monthly-closing');
-            toast.success('Cierre mensual ejecutado exitosamente', { id: toastId });
+            toast.success('Cierre del mes guardado correctamente', { id: toastId });
             refetch();
             setIsConfirmModalOpen(false);
         } catch (error) {
             console.error(error);
-            toast.error('Error al ejecutar el cierre mensual', { id: toastId });
+            toast.error('No se pudo guardar el cierre del mes', { id: toastId });
         } finally {
             setIsExecutingClosure(false);
         }
@@ -155,31 +152,28 @@ export const GeneralStatsWidget = () => {
                 <div className="bg-orange-50 border border-orange-200 text-orange-700 px-4 py-3 rounded-xl flex items-center gap-3 relative z-10 shadow-sm animate-in fade-in slide-in-from-top-4 duration-500 flex-none">
                     <AlertTriangle className="w-5 h-5 flex-shrink-0 animate-pulse" />
                     <div>
-                        <p className="text-sm font-bold">¡Cierre Mensual Pendiente!</p>
-                        <p className="text-xs opacity-90">El mes está por concluir. Recuerda ejecutar el cierre estadístico en el panel debajo para guardar el avance en el historial.</p>
+                        <p className="text-sm font-semibold">Falta guardar el cierre del mes</p>
+                        <p className="text-xs opacity-90">El mes está por terminar. Usa el botón «Cierre mensual» para guardar las páginas impresas en el historial.</p>
                     </div>
                 </div>
             )}
             <DashboardCard minHeight="min-h-[520px]" className="flex flex-col h-auto">
-                {/* Decoration */}
-                <div className="absolute bottom-0 left-0 w-80 h-80 bg-gradient-to-tr from-slate-100/50 to-transparent rounded-full blur-3xl translate-y-1/3 -translate-x-1/4 pointer-events-none" />
-
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between mb-8 relative z-10 gap-6">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between mb-6 relative z-10 gap-4">
                     <div>
-                        <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.2em] flex items-center gap-2 mb-2">
-                            <Globe className="w-3.5 h-3.5 text-guinda-700" />
-                            Resumen de Producción
+                        <h3 className="text-sm font-semibold text-slate-700 flex items-center gap-2 mb-1">
+                            <Globe className="w-4 h-4 text-guinda-700" />
+                            Documentos impresos (páginas)
                         </h3>
                         <div className="flex items-baseline gap-3">
-                            <span className="text-4xl font-bold text-slate-900 leading-none tracking-tighter">
+                            <span className="text-3xl font-semibold text-slate-900 leading-none tabular-nums">
                                 {totalProduction.toLocaleString()}
                             </span>
                             <div className="flex flex-col">
-                                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                                    Documentos Totales
+                                <span className="text-sm font-medium text-slate-600">
+                                    Páginas en el año
                                 </span>
-                                <span className="text-[10px] font-medium text-slate-400 uppercase tracking-tight">
-                                    Consolidado {selectedYear}
+                                <span className="text-xs text-slate-400">
+                                    Año {selectedYear}
                                 </span>
                             </div>
                         </div>
@@ -207,7 +201,7 @@ export const GeneralStatsWidget = () => {
                                 className="flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white px-5 py-2 rounded-xl text-[10px] font-bold uppercase tracking-widest transition-all hover:shadow-md active:scale-95 shadow-sm"
                             >
                                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                                Cierre Mensual
+                                Cierre mensual
                             </button>
                         </div>
 
@@ -236,70 +230,50 @@ export const GeneralStatsWidget = () => {
                     {(!historyData) ? (
                         <div className="h-full flex flex-col items-center justify-center opacity-50">
                             <Globe className="w-12 h-12 text-slate-300 mb-4" />
-                            <p className="text-sm font-bold text-slate-300 uppercase tracking-widest">Sin datos disponibles</p>
+                            <p className="text-sm text-slate-400">Sin datos disponibles</p>
                         </div>
                     ) : (
                         <ResponsiveContainer width="100%" height={350}>
-                            <ComposedChart
+                            <BarChart
                                 data={chartData}
-                                margin={{ top: 20, right: 10, left: -20, bottom: 15 }}
+                                margin={{ top: 16, right: 8, left: -12, bottom: 8 }}
                             >
-                                <defs>
-                                    <linearGradient id="colorValue" x1="0" y1="0" x2="0" y2="1">
-                                        <stop offset="5%" stopColor="#7B1E34" stopOpacity={0.3} />
-                                        <stop offset="95%" stopColor="#7B1E34" stopOpacity={0} />
-                                    </linearGradient>
-                                </defs>
-                                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e8e6e1" />
                                 <XAxis
                                     dataKey="name"
                                     axisLine={false}
                                     tickLine={false}
-                                    tick={{ fill: '#94a3b8', fontSize: 10, fontWeight: 700 }}
-                                    dy={10}
+                                    tick={{ fill: BRAND.grayDark, fontSize: 11 }}
+                                    dy={8}
                                 />
                                 <YAxis
                                     axisLine={false}
                                     tickLine={false}
-                                    tick={{ fill: '#94a3b8', fontSize: 10, fontWeight: 700 }}
-                                    tickFormatter={(value) => `${(value / 1000).toFixed(0)}k`}
+                                    tick={{ fill: BRAND.grayDark, fontSize: 11 }}
+                                    tickFormatter={(value) =>
+                                        value >= 1000 ? `${(value / 1000).toFixed(0)}k` : String(value)
+                                    }
                                 />
                                 <Tooltip
-                                    cursor={{ stroke: '#cbd5e1', strokeWidth: 1, strokeDasharray: '4 4' }}
+                                    cursor={{ fill: 'rgba(159, 34, 65, 0.06)' }}
                                     content={({ active, payload }) => {
                                         if (active && payload && payload.length) {
                                             const data = payload[0].payload;
-                                            let deltaColor = "bg-slate-100 text-slate-500 border-slate-200";
-                                            let deltaIcon = "";
-                                            let deltaText = "0%";
-                                            if (data.monthOverMonthDelta > 0) {
-                                                deltaColor = "bg-red-50 text-red-600 border-red-200";
-                                                deltaIcon = "↑";
-                                                deltaText = `+${data.monthOverMonthDelta.toFixed(1)}%`;
-                                            } else if (data.monthOverMonthDelta < 0) {
-                                                deltaColor = "bg-emerald-50 text-emerald-600 border-emerald-200";
-                                                deltaIcon = "↓";
-                                                deltaText = `${data.monthOverMonthDelta.toFixed(1)}%`;
-                                            }
-
                                             return (
-                                                <div className="bg-white/90 backdrop-blur-xl p-4 rounded-2xl shadow-xl border border-white/50 ring-1 ring-slate-100/50 min-w-[140px]">
-                                                    <div className="flex justify-between items-center mb-2">
-                                                        <p className="text-[10px] uppercase font-bold text-slate-400 tracking-wider m-0">{data.name}</p>
-                                                        {data.monthOverMonthDelta !== 0 && (
-                                                            <div className={`px-1.5 py-0.5 rounded-md text-[9px] font-bold border ${deltaColor}`}>
-                                                                {deltaIcon} {deltaText} vs mes anterior
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                    <div className="flex flex-col gap-2">
-                                                        <div className="flex justify-between items-baseline gap-4">
-                                                            <span className="text-xl font-bold text-guinda-700">{data.value.toLocaleString()}</span>
-                                                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{selectedYear}</span>
+                                                <div className="bg-white p-3 rounded-lg shadow-md border border-slate-200 min-w-[150px]">
+                                                    <p className="text-xs font-medium text-slate-500 mb-2">{data.fullName}</p>
+                                                    <div className="space-y-1.5 text-sm">
+                                                        <div className="flex justify-between gap-4">
+                                                            <span className="text-slate-500">{selectedYear}</span>
+                                                            <span className="font-semibold text-guinda-800 tabular-nums">
+                                                                {data.value.toLocaleString()} pág.
+                                                            </span>
                                                         </div>
-                                                        <div className="flex justify-between items-baseline gap-4 border-t border-slate-100 pt-2">
-                                                            <span className="text-sm font-bold text-slate-500">{data.previousValue.toLocaleString()}</span>
-                                                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{selectedYear - 1}</span>
+                                                        <div className="flex justify-between gap-4 border-t border-slate-100 pt-1.5">
+                                                            <span className="text-slate-500">{selectedYear - 1}</span>
+                                                            <span className="font-medium text-slate-600 tabular-nums">
+                                                                {data.previousValue.toLocaleString()} pág.
+                                                            </span>
                                                         </div>
                                                     </div>
                                                 </div>
@@ -308,33 +282,27 @@ export const GeneralStatsWidget = () => {
                                         return null;
                                     }}
                                 />
-                                <Area
-                                    type="linear"
+                                <Legend
+                                    wrapperStyle={{ fontSize: 12 }}
+                                    formatter={(value) =>
+                                        value === 'value' ? String(selectedYear) : String(selectedYear - 1)
+                                    }
+                                />
+                                <Bar
                                     dataKey="previousValue"
-                                    stroke="#cbd5e1"
-                                    strokeWidth={2}
-                                    strokeDasharray="4 4"
-                                    fillOpacity={0.3}
-                                    fill="#e2e8f0"
-                                    activeDot={false}
+                                    name="previousValue"
+                                    fill={BRAND.sand}
+                                    radius={[4, 4, 0, 0]}
+                                    maxBarSize={28}
                                 />
-                                <Area
-                                    type="linear"
+                                <Bar
                                     dataKey="value"
-                                    stroke="none"
-                                    fillOpacity={0.1}
-                                    fill="url(#colorValue)"
-                                    activeDot={false}
+                                    name="value"
+                                    fill={BRAND.guinda}
+                                    radius={[4, 4, 0, 0]}
+                                    maxBarSize={28}
                                 />
-                                <Line
-                                    type="linear"
-                                    dataKey="trendValue"
-                                    stroke="#7B1E34"
-                                    strokeWidth={4}
-                                    dot={{ fill: '#fff', stroke: '#7B1E34', strokeWidth: 1.5, r: 3 }}
-                                    activeDot={{ r: 5, fill: '#7B1E34', stroke: '#fff', strokeWidth: 2 }}
-                                />
-                            </ComposedChart>
+                            </BarChart>
                         </ResponsiveContainer>
                     )}
                 </div>
@@ -345,15 +313,15 @@ export const GeneralStatsWidget = () => {
                 onClose={() => setIsConfirmModalOpen(false)}
                 onConfirm={handleManualClose}
                 isExecuting={isExecutingClosure}
-                title="Cierre Estadístico Mensual"
+                title="Guardar cierre del mes"
                 description={
                     <>
-                        ¿Estás seguro de ejecutar el cierre de mes?
+                        ¿Quieres guardar las páginas impresas de este mes?
                         <br /><br />
-                        Esto registrará permanentemente el contador absoluto de <b>todas las impresoras</b> activas en este momento bajo el bloque actual. Esta acción es irreversible.
+                        Se registrará el avance de <b>todas las impresoras</b> de la unidad. Esta acción no se puede deshacer.
                     </>
                 }
-                confirmText="Ejecutar Cierre Definitivo"
+                confirmText="Guardar cierre"
             />
         </div>
     );

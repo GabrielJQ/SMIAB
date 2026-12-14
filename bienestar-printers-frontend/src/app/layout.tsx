@@ -1,15 +1,19 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Source_Sans_3 } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/Providers";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { GlobalModalContainer } from "@/components/dashboard/GlobalModalContainer";
 
-const inter = Inter({ subsets: ["latin"] });
+const sourceSans = Source_Sans_3({
+  subsets: ["latin"],
+  variable: "--font-sans",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
-  title: "Bienestar Printers Dashboard",
-  description: "Monitoreo de impresoras de la Unidad de Bienestar",
+  title: "SMIAB — Alimentación para el Bienestar",
+  description: "Monitoreo de impresoras institucionales",
 };
 
 export default function RootLayout({
@@ -19,7 +23,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="es">
-      <body className={inter.className}>
+      <body className={`${sourceSans.variable} font-sans antialiased`}>
         <Providers>
           <MainLayout>
             {children}

@@ -79,18 +79,17 @@ export const RequestConsumableModal: React.FC<RequestConsumableModalProps> = ({
 
         setIsSending(true);
         const toastId = toast.loading(
-            'Preparando el reporte y enviando el correo… puede tardar unos segundos',
+            'Preparando la solicitud y enviando el correo… puede tardar unos segundos',
         );
 
         try {
-            // El API espera hasta completar SMTP; timeout amplio por Puppeteer.
             const { data } = await api.post(
                 `/printers/${printerId}/request-consumables`,
                 { email },
                 { timeout: 120000 },
             );
             toast.success(
-                data?.message || 'Correo enviado correctamente. Revisa tu bandeja.',
+                data?.message || 'Correo enviado. Revisa tu bandeja de entrada.',
                 { id: toastId, duration: 5000 },
             );
             onClose();
@@ -99,9 +98,9 @@ export const RequestConsumableModal: React.FC<RequestConsumableModalProps> = ({
             const message =
                 error.response?.data?.message ||
                 (error.code === 'ECONNABORTED'
-                    ? 'El envío tardó demasiado. Revisa el correo o intenta de nuevo.'
-                    : 'No se pudo completar el envío del correo');
-            toast.error(`Error: ${message}`, { id: toastId, duration: 6000 });
+                    ? 'El envío tardó demasiado. Revisa tu correo o intenta de nuevo.'
+                    : 'No se pudo enviar el correo');
+            toast.error(message, { id: toastId, duration: 6000 });
         } finally {
             setIsSending(false);
         }
@@ -119,8 +118,8 @@ export const RequestConsumableModal: React.FC<RequestConsumableModalProps> = ({
                 <div className="p-8">
                     <div className="flex justify-between items-start mb-6">
                         <div>
-                            <h3 className="text-xl font-black text-slate-800 uppercase tracking-tight">Confirmar Solicitud</h3>
-                            <p className="text-[10px] font-black text-guinda-600 uppercase tracking-widest mt-1">Reporte de Consumibles</p>
+                            <h3 className="text-xl font-semibold text-slate-800">Solicitar consumible</h3>
+                            <p className="text-sm text-guinda-700 mt-1">Se enviará un correo con el estado de la impresora</p>
                         </div>
                         <button 
                             onClick={onClose}
@@ -136,19 +135,21 @@ export const RequestConsumableModal: React.FC<RequestConsumableModalProps> = ({
                                 <Send className="w-4 h-4 text-guinda-700" />
                             </div>
                             <div>
-                                <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Equipo Seleccionado</p>
-                                <p className="text-sm font-bold text-slate-700">{printerName}</p>
+                                <p className="text-xs text-slate-500">Impresora</p>
+                                <p className="text-sm font-semibold text-slate-700">{printerName}</p>
                             </div>
                         </div>
                         <p className="text-xs text-slate-500 leading-relaxed">
-                            Se tomará una captura de pantalla del panel de control de la impresora (<span className="font-bold text-slate-600">{printerIp}</span>) y se enviará al correo especificado.
+                            Se incluirá el estado actual del equipo
+                            {printerIp ? <> (<span className="font-medium text-slate-600">{printerIp}</span>)</> : null}
+                            {' '}y se enviará al correo que indiques.
                         </p>
                     </div>
 
                     <div className="space-y-4">
                         <div>
-                            <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5 ml-1">
-                                Enviar reporte a:
+                            <label className="block text-xs text-slate-500 mb-1.5 ml-1">
+                                Enviar a:
                             </label>
                             <div className="relative group">
                                 <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 group-focus-within:text-guinda-600 transition-colors" />
@@ -156,23 +157,23 @@ export const RequestConsumableModal: React.FC<RequestConsumableModalProps> = ({
                                     type="email"
                                     value={email}
                                     onChange={(e) => setEmail(e.target.value)}
-                                    placeholder={loadingEmail ? 'Cargando técnico de unidad...' : 'correo@ejemplo.com'}
+                                    placeholder={loadingEmail ? 'Buscando correo del técnico…' : 'correo@ejemplo.com'}
                                     disabled={loadingEmail}
-                                    className="w-full bg-white border-2 border-slate-100 rounded-xl py-3 pl-12 pr-4 text-sm font-bold text-slate-700 focus:outline-none focus:border-guinda-500/30 focus:ring-4 focus:ring-guinda-500/5 transition-all outline-none shadow-sm disabled:opacity-60"
+                                    className="w-full bg-white border-2 border-slate-100 rounded-xl py-3 pl-12 pr-4 text-sm font-medium text-slate-700 focus:outline-none focus:border-guinda-500/30 focus:ring-4 focus:ring-guinda-500/5 transition-all outline-none shadow-sm disabled:opacity-60"
                                 />
                             </div>
                             {technicianName && (
-                                <p className="mt-1.5 ml-1 text-[10px] font-bold text-slate-400">
-                                    Técnico de unidad: <span className="text-slate-600">{technicianName}</span>
+                                <p className="mt-1.5 ml-1 text-xs text-slate-400">
+                                    Técnico de la unidad: <span className="text-slate-600">{technicianName}</span>
                                 </p>
                             )}
                         </div>
 
                         <div className="flex items-start gap-2 p-3 bg-amber-50 border border-amber-100 rounded-xl">
                             <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                            <p className="text-[10px] font-bold text-amber-800/80 leading-normal">
-                                Verás la confirmación cuando el correo ya se haya enviado. Si la
-                                impresora responde lento, puede tomar hasta medio minuto.
+                            <p className="text-xs text-amber-800/80 leading-normal">
+                                La confirmación aparece cuando el correo ya se envió. Si la impresora
+                                responde lento, puede tardar hasta medio minuto.
                             </p>
                         </div>
                     </div>
@@ -180,7 +181,7 @@ export const RequestConsumableModal: React.FC<RequestConsumableModalProps> = ({
                     <div className="mt-8 flex gap-3">
                         <button 
                             onClick={onClose}
-                            className="flex-1 py-3.5 rounded-xl font-black uppercase tracking-widest text-[10px] border-2 border-slate-100 text-slate-500 hover:bg-slate-50 transition-all active:scale-95"
+                            className="flex-1 py-3.5 rounded-xl font-semibold text-sm border-2 border-slate-100 text-slate-500 hover:bg-slate-50 transition-all active:scale-95"
                         >
                             Cancelar
                         </button>
@@ -188,7 +189,7 @@ export const RequestConsumableModal: React.FC<RequestConsumableModalProps> = ({
                             onClick={handleSend}
                             disabled={isSending || loadingEmail || !email}
                             className={cn(
-                                "flex-[2] py-3.5 rounded-xl font-black uppercase tracking-widest text-[10px] flex items-center justify-center gap-2 transition-all active:scale-95 shadow-lg",
+                                "flex-[2] py-3.5 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-all active:scale-95 shadow-lg",
                                 isSending || loadingEmail || !email
                                     ? "bg-slate-200 text-slate-400 cursor-not-allowed shadow-none"
                                     : "bg-guinda-700 text-white hover:bg-guinda-800 shadow-guinda-700/20"
@@ -197,12 +198,12 @@ export const RequestConsumableModal: React.FC<RequestConsumableModalProps> = ({
                             {isSending ? (
                                 <>
                                     <Loader2 className="w-4 h-4 animate-spin" />
-                                    Enviando...
+                                    Enviando…
                                 </>
                             ) : (
                                 <>
                                     <Send className="w-4 h-4" />
-                                    Confirmar Envío
+                                    Enviar solicitud
                                 </>
                             )}
                         </button>

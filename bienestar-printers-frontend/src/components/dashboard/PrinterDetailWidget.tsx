@@ -265,8 +265,8 @@ export const PrinterDetailWidget = () => {
                 <div className="mt-4 relative z-10 flex flex-col md:flex-row gap-6 md:gap-8 items-start">
                     {/* Chart Area */}
                     <div className="flex-1 w-full bg-slate-50/50 rounded-2xl p-4 md:p-6 border border-slate-100">
-                        <h3 className="text-[10px] md:text-sm font-bold text-slate-400 uppercase tracking-widest mb-4">
-                            Historial de Tóner (30 días)
+                        <h3 className="text-sm font-semibold text-slate-600 mb-4">
+                            Nivel de tóner (últimos 30 días)
                         </h3>
                         <div className="h-48 w-full">
                             {isLoadingHistory ? (

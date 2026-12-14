@@ -70,8 +70,8 @@ export const ExportReportModal = () => {
                     
                     <div className="relative z-10 flex items-center justify-between">
                         <div>
-                            <h2 className="text-2xl font-black text-white tracking-tight">Exportar Reporte</h2>
-                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.3em] mt-1">SMIAB Data Export</p>
+                            <h2 className="text-2xl font-semibold text-white tracking-tight">Descargar reporte</h2>
+                            <p className="text-sm text-slate-300 mt-1">Exporta las páginas impresas a Excel</p>
                         </div>
                         <button 
                             onClick={closeExportModal}
@@ -112,7 +112,7 @@ export const ExportReportModal = () => {
                     <div className="space-y-4">
                         {type === 'monthly' && (
                             <div className="space-y-2">
-                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Mes de Corte</label>
+                                <label className="text-xs font-medium text-slate-500 ml-1">Mes</label>
                                 <select 
                                     value={month}
                                     onChange={(e) => setMonth(Number(e.target.value))}
@@ -126,7 +126,7 @@ export const ExportReportModal = () => {
                         )}
 
                         <div className="space-y-2">
-                            <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Año Fiscal</label>
+                            <label className="text-xs font-medium text-slate-500 ml-1">Año</label>
                             <select 
                                 value={year}
                                 onChange={(e) => setYear(Number(e.target.value))}

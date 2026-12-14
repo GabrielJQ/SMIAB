@@ -117,8 +117,8 @@ export const ImportHistoryModal = ({ isOpen, onClose, onSuccess }: ImportHistory
                     
                     <div className="relative z-10 flex items-center justify-between">
                         <div>
-                            <h2 className="text-2xl font-black text-white tracking-tight">Importación Masiva</h2>
-                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.3em] mt-1">SMIAB Data Intelligence</p>
+                            <h2 className="text-2xl font-semibold text-white tracking-tight">Cargar historial</h2>
+                            <p className="text-sm text-slate-300 mt-1">Sube un Excel con las páginas impresas</p>
                         </div>
                         <button 
                             onClick={onClose}
@@ -137,9 +137,9 @@ export const ImportHistoryModal = ({ isOpen, onClose, onSuccess }: ImportHistory
                             <Upload className="w-5 h-5" />
                         </div>
                         <div className="space-y-1">
-                            <p className="text-xs font-black text-guinda-900 uppercase tracking-wider">Instrucciones de Carga</p>
-                            <p className="text-[10px] text-guinda-800 leading-relaxed font-medium">
-                                El sistema omitirá las fechas manuales. Toda la información de <span className="font-black uppercase">Mes</span> y <span className="font-black uppercase">Año</span> debe estar presente en los encabezados o columnas de tu archivo Excel.
+                            <p className="text-sm font-semibold text-guinda-900">Cómo preparar el archivo</p>
+                            <p className="text-xs text-guinda-800 leading-relaxed">
+                                El mes y el año deben venir en las columnas o encabezados del Excel. No hace falta elegirlos a mano al subir.
                             </p>
                         </div>
                     </div>
@@ -166,15 +166,15 @@ export const ImportHistoryModal = ({ isOpen, onClose, onSuccess }: ImportHistory
                                             <FileCheck className="w-10 h-10 text-oro-600" />
                                         </div>
                                         <p className="text-lg font-black text-slate-800 truncate max-w-full px-4">{file.name}</p>
-                                        <p className="text-[11px] font-black text-oro-600 uppercase tracking-[0.3em] mt-3">Archivo seleccionado</p>
+                                        <p className="text-sm text-guinda-700 mt-3">Archivo listo para cargar</p>
                                     </>
                                 ) : (
                                     <>
                                         <div className="w-20 h-20 bg-slate-100 group-hover:bg-guinda-50 rounded-[2rem] flex items-center justify-center mb-5 transition-all group-hover:scale-110">
                                             <FileSpreadsheet className="w-10 h-10 text-slate-400 group-hover:text-guinda-700 transition-colors" />
                                         </div>
-                                        <p className="text-lg font-black text-slate-600 group-hover:text-slate-900 transition-colors tracking-tight">Sube tu Excel de Producción</p>
-                                        <p className="text-[11px] font-black text-slate-400 uppercase tracking-[0.2em] mt-3">Detección automática de periodos</p>
+                                        <p className="text-lg font-semibold text-slate-600 group-hover:text-slate-900 transition-colors tracking-tight">Arrastra o elige tu Excel</p>
+                                        <p className="text-sm text-slate-400 mt-2">Solo archivos .xlsx</p>
                                     </>
                                 )}
                             </div>
@@ -184,7 +184,7 @@ export const ImportHistoryModal = ({ isOpen, onClose, onSuccess }: ImportHistory
                     {/* Template Downloader Section */}
                     <div className="space-y-6 pt-2 border-t border-slate-100">
                         <div className="flex items-center justify-between px-1">
-                            <label className="text-[10px] font-black text-slate-400 uppercase tracking-[0.3em]">Plantilla Maestra</label>
+                            <label className="text-xs font-medium text-slate-500">Descargar plantilla</label>
                             <div className="flex gap-2">
                                 {years.map(y => (
                                     <button
@@ -209,7 +209,7 @@ export const ImportHistoryModal = ({ isOpen, onClose, onSuccess }: ImportHistory
                             className="w-full py-5 rounded-[1.5rem] font-black uppercase tracking-[0.25em] text-[10px] text-slate-500 hover:text-guinda-700 hover:bg-guinda-50 transition-all flex items-center justify-center gap-3 border border-slate-100"
                         >
                             <Upload className="w-4 h-4 rotate-180" />
-                            Obtener Formato {year}
+                            Descargar formato {year}
                         </button>
                     </div>
 
@@ -219,7 +219,7 @@ export const ImportHistoryModal = ({ isOpen, onClose, onSuccess }: ImportHistory
                             onClick={handleUpload}
                             disabled={!file || isUploading}
                             className={`
-                                w-full py-6 rounded-[1.5rem] font-black uppercase tracking-[0.35em] text-[11px] transition-all flex items-center justify-center gap-3 shadow-xl
+                                w-full py-5 rounded-[1.5rem] font-semibold text-sm transition-all flex items-center justify-center gap-3 shadow-xl
                                 ${(!file || isUploading) 
                                     ? 'bg-slate-100 text-slate-400 cursor-not-allowed shadow-none' 
                                     : 'bg-guinda-700 text-white hover:bg-guinda-800 hover:scale-[1.02] active:scale-[0.98] shadow-guinda-700/40'}
@@ -228,21 +228,15 @@ export const ImportHistoryModal = ({ isOpen, onClose, onSuccess }: ImportHistory
                             {isUploading ? (
                                 <>
                                     <Loader2 className="w-5 h-5 animate-spin" />
-                                    Sincronizando Sistema...
+                                    Cargando archivo…
                                 </>
                             ) : (
                                 <>
                                     <CheckCircle2 className="w-5 h-5" />
-                                    Confirmar y Procesar
+                                    Cargar historial
                                 </>
                             )}
                         </button>
-                        
-                        <div className="flex items-center justify-center gap-2">
-                             <div className="h-px bg-slate-100 flex-1" />
-                             <p className="text-[9px] text-slate-300 font-black uppercase tracking-[0.4em] px-3">Secure Intelligence</p>
-                             <div className="h-px bg-slate-100 flex-1" />
-                        </div>
                     </div>
                 </div>
 
