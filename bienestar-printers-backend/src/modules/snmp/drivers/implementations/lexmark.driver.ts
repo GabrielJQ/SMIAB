@@ -17,6 +17,22 @@ export class LexmarkDriver extends BaseSnmpDriver {
    * latencia y riesgo de datos erróneos.
    */
 
+  async getModelName(session: any): Promise<string> {
+    const model = await this.snmpGetStr(
+      session,
+      '1.3.6.1.2.1.25.3.2.1.3.1',
+    );
+    return model?.trim() || 'Desconocido';
+  }
+
+  async getSerialNumber(session: any): Promise<string> {
+    const serial = await this.snmpGetStr(
+      session,
+      '1.3.6.1.2.1.43.5.1.1.17.1',
+    );
+    return serial?.trim() || 'N/A';
+  }
+
   /**
    * @method getTonerLevel
    * @description Implementación con descubrimiento dinámico del cartucho negro para Lexmark.

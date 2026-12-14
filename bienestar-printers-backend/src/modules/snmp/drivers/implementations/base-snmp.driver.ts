@@ -42,6 +42,20 @@ export abstract class BaseSnmpDriver implements SnmpDriver {
     return total;
   }
 
+  async getPrintOnlyPages(
+    session: any,
+    config: SnmpDriverConfig,
+  ): Promise<number | null> {
+    return this.getOptionalCounter(session, config.printOnly);
+  }
+
+  async getCopyOnlyPages(
+    session: any,
+    config: SnmpDriverConfig,
+  ): Promise<number | null> {
+    return this.getOptionalCounter(session, config.copyOnly);
+  }
+
   async getMaintenanceKitLevel(
     session: any,
     config: SnmpDriverConfig,
@@ -71,6 +85,22 @@ export abstract class BaseSnmpDriver implements SnmpDriver {
 
   async getSerialNumber(session: any, oids: any): Promise<string> {
     return 'N/A';
+  }
+
+  /**
+   * @method getOptionalCounter
+   * @description Lee un contador opcional (impresión/copia). null si el OID no está
+   * configurado o el dispositivo no lo expone.
+   * @protected
+   */
+  protected async getOptionalCounter(
+    session: any,
+    oid: string | null,
+  ): Promise<number | null> {
+    if (!oid) return null;
+    const value = await this.snmpGet(session, oid);
+    if (value === null || value < 0) return null;
+    return value;
   }
 
   /**

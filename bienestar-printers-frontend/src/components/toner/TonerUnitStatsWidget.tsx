@@ -69,6 +69,12 @@ export const TonerUnitStatsWidget: React.FC<TonerUnitStatsWidgetProps> = ({ comp
         return history?.reduce((acc, curr) => acc + curr.changes, 0) || 0;
     }, [history]);
 
+    const yearOverYearDelta = React.useMemo(() => {
+        const prevTotal = prevHistory?.reduce((acc, curr) => acc + curr.changes, 0) || 0;
+        if (prevTotal <= 0) return null;
+        return ((totalConsumed - prevTotal) / prevTotal) * 100;
+    }, [prevHistory, totalConsumed]);
+
     if (isLoading) return (
         <DashboardCard className={cn("flex items-center justify-center", compact ? "min-h-[200px]" : "min-h-[350px]")}>
             <div className="flex flex-col items-center gap-4">
@@ -96,10 +102,20 @@ export const TonerUnitStatsWidget: React.FC<TonerUnitStatsWidgetProps> = ({ comp
                             </span>
                             <span className="text-[10px] font-bold text-slate-400 flex items-center gap-2 uppercase tracking-tight mt-0.5">
                                 Acumulado del Año
-                                <span className="text-emerald-500 font-black flex items-center gap-0.5 ml-1">
-                                    <TrendingUp className="w-3 h-3" />
-                                    +2.4%
-                                </span>
+                                {yearOverYearDelta !== null && (
+                                    <span
+                                        className={cn(
+                                            'font-black flex items-center gap-0.5 ml-1',
+                                            yearOverYearDelta >= 0
+                                                ? 'text-emerald-500'
+                                                : 'text-amber-600',
+                                        )}
+                                    >
+                                        <TrendingUp className="w-3 h-3" />
+                                        {yearOverYearDelta >= 0 ? '+' : ''}
+                                        {yearOverYearDelta.toFixed(1)}%
+                                    </span>
+                                )}
                             </span>
                         </div>
                     </div>
@@ -130,7 +146,7 @@ export const TonerUnitStatsWidget: React.FC<TonerUnitStatsWidgetProps> = ({ comp
                         <p className="text-sm font-black text-slate-300 uppercase tracking-widest">Sin datos registrados</p>
                     </div>
                 ) : (
-                    <ResponsiveContainer width="100%" height="100%">
+                    <ResponsiveContainer width="100%" height={280}>
                         <ComposedChart
                             data={chartData}
                             margin={{ top: 20, right: 10, left: -20, bottom: 15 }}

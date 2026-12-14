@@ -78,16 +78,30 @@ export const RequestConsumableModal: React.FC<RequestConsumableModalProps> = ({
         }
 
         setIsSending(true);
-        const toastId = toast.loading('Enviando solicitud de captura...');
+        const toastId = toast.loading(
+            'Preparando el reporte y enviando el correo… puede tardar unos segundos',
+        );
 
         try {
-            await api.post(`/printers/${printerId}/request-consumables`, { email });
-            toast.success('Solicitud enviada correctamente. Revisa tu correo.', { id: toastId });
+            // El API espera hasta completar SMTP; timeout amplio por Puppeteer.
+            const { data } = await api.post(
+                `/printers/${printerId}/request-consumables`,
+                { email },
+                { timeout: 120000 },
+            );
+            toast.success(
+                data?.message || 'Correo enviado correctamente. Revisa tu bandeja.',
+                { id: toastId, duration: 5000 },
+            );
             onClose();
         } catch (error: any) {
             console.error('Error sending consumable request:', error);
-            const message = error.response?.data?.message || 'No se pudo conectar a la impresora seleccionada';
-            toast.error(`Error: ${message}`, { id: toastId, duration: 5000 });
+            const message =
+                error.response?.data?.message ||
+                (error.code === 'ECONNABORTED'
+                    ? 'El envío tardó demasiado. Revisa el correo o intenta de nuevo.'
+                    : 'No se pudo completar el envío del correo');
+            toast.error(`Error: ${message}`, { id: toastId, duration: 6000 });
         } finally {
             setIsSending(false);
         }
@@ -157,7 +171,8 @@ export const RequestConsumableModal: React.FC<RequestConsumableModalProps> = ({
                         <div className="flex items-start gap-2 p-3 bg-amber-50 border border-amber-100 rounded-xl">
                             <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                             <p className="text-[10px] font-bold text-amber-800/80 leading-normal">
-                                El proceso puede tardar hasta 15 segundos mientras se establece conexión con la impresora.
+                                Verás la confirmación cuando el correo ya se haya enviado. Si la
+                                impresora responde lento, puede tomar hasta medio minuto.
                             </p>
                         </div>
                     </div>

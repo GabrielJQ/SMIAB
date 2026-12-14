@@ -24,6 +24,18 @@ export interface SnmpDriver {
   getTotalPages(session: any, oids: any): Promise<number>;
 
   /**
+   * @method getPrintOnlyPages
+   * @description Contador solo de impresión (sin copias). null si el OID no aplica.
+   */
+  getPrintOnlyPages(session: any, oids: any): Promise<number | null>;
+
+  /**
+   * @method getCopyOnlyPages
+   * @description Contador solo de copias. null si el OID no aplica.
+   */
+  getCopyOnlyPages(session: any, oids: any): Promise<number | null>;
+
+  /**
    * @method getMaintenanceKitLevel
    * @description Obtiene el nivel del kit de mantenimiento (0-100) o null si no aplica.
    */

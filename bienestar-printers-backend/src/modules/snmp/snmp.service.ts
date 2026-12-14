@@ -5,6 +5,7 @@ import { Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { Printer } from '../printers/entities/printer.entity';
 import { PrinterMonthlyStat } from '../printers/entities/printer-monthly-stat.entity';
+import { Asset } from '../printers/entities/asset.entity';
 import { TelemetryProcessor } from './processors/telemetry.processor';
 import { SnmpDriverFactory } from './drivers/snmp-driver.factory';
 import { SYS_DESCR_OID, SNMP_DRIVERS_CONFIG } from './constants/oids.constants';
@@ -89,6 +90,8 @@ export class SnmpService implements OnModuleInit {
     private readonly printerRepository: Repository<Printer>,
     @InjectRepository(PrinterMonthlyStat)
     private readonly printerMonthlyStatRepository: Repository<PrinterMonthlyStat>,
+    @InjectRepository(Asset)
+    private readonly assetRepository: Repository<Asset>,
     private readonly telemetryProcessor: TelemetryProcessor,
     private readonly configService: ConfigService,
     private readonly eventEmitter: EventEmitter2,
@@ -150,12 +153,58 @@ export class SnmpService implements OnModuleInit {
     return true;
   }
 
+  /**
+   * True solo si `mxTime` es el primer día hábil del mes (lun–vie y no feriado
+   * según `isWorkingDay`). Ej.: si el 1 es sábado, el primer hábil puede ser el 3.
+   */
+  private isFirstWorkingDayOfMonth(mxTime: Date): boolean {
+    if (!this.isWorkingDay(mxTime)) return false;
+
+    const year = mxTime.getFullYear();
+    const month = mxTime.getMonth();
+    const today = mxTime.getDate();
+
+    for (let day = 1; day <= today; day++) {
+      const candidate = new Date(year, month, day, 12, 0, 0);
+      if (this.isWorkingDay(candidate)) {
+        return day === today;
+      }
+    }
+    return false;
+  }
+
+  private previousCalendarMonth(mxTime: Date): { year: number; month: number } {
+    let year = mxTime.getFullYear();
+    let month = mxTime.getMonth() + 1; // 1-12
+    month -= 1;
+    if (month === 0) {
+      month = 12;
+      year -= 1;
+    }
+    return { year, month };
+  }
+
   @Cron('0 9 * * *', { timeZone: 'America/Mexico_City' })
   async scheduledSweep() {
     if (!this.isWorkingHours()) {
       this.logger.debug('Fuera de horario laboral. Omitiendo barrido SNMP.');
       return;
     }
+
+    const mxTime = new Date(
+      new Date().toLocaleString('en-US', { timeZone: 'America/Mexico_City' }),
+    );
+    const firstWorkingDay = this.isFirstWorkingDayOfMonth(mxTime);
+
+    if (firstWorkingDay) {
+      const { year, month } = this.previousCalendarMonth(mxTime);
+      this.logger.log(
+        `Cierre mensual automático: mes ${year}-${String(month).padStart(2, '0')} (primer día hábil). Barrido SNMP + cierre.`,
+      );
+      await this.executeSweep(undefined, true, undefined, { forPreviousMonth: true });
+      return;
+    }
+
     this.logger.log('Iniciando barrido automático de las 9:00 AM...');
     await this.executeSweep();
   }
@@ -178,6 +227,7 @@ export class SnmpService implements OnModuleInit {
     assetId?: string,
     forceClosing: boolean = false,
     unitId?: string,
+    options?: { forPreviousMonth?: boolean },
   ) {
     // Un segundo barrido simultáneo escanearía las mismas impresoras por duplicado
     // y falsearía los totales de progreso; se reutiliza el que ya está en curso.
@@ -192,6 +242,7 @@ export class SnmpService implements OnModuleInit {
       };
     }
 
+    const forPreviousMonth = !!options?.forPreviousMonth;
     const query = this.printerRepository.createQueryBuilder('printer').where('printer.ip_printer IS NOT NULL');
     if (assetId) query.andWhere('printer.asset_id = :assetId', { assetId });
     if (unitId) query.andWhere('printer.unit_id = :unitId', { unitId });
@@ -205,9 +256,10 @@ export class SnmpService implements OnModuleInit {
 
     // Emitimos eventos para cada impresora para que se procesen de forma asíncrona
     for (const printer of printers) {
-      this.eventEmitter.emit('snmp.printer.scan', { 
-        printerId: printer.assetId, 
-        forceClosing 
+      this.eventEmitter.emit('snmp.printer.scan', {
+        printerId: printer.assetId,
+        forceClosing,
+        forPreviousMonth,
       });
     }
 
@@ -223,8 +275,12 @@ export class SnmpService implements OnModuleInit {
   private readonly scanLimit = pLimit(5); // Límite de concurrencia para el escaneo real
 
   @OnEvent('snmp.printer.scan', { async: true })
-  async handlePrinterScanEvent(payload: { printerId: string, forceClosing: boolean }) {
-    const { printerId, forceClosing } = payload;
+  async handlePrinterScanEvent(payload: {
+    printerId: string;
+    forceClosing: boolean;
+    forPreviousMonth?: boolean;
+  }) {
+    const { printerId, forceClosing, forPreviousMonth = false } = payload;
     
     await this.scanLimit(async () => {
       let success = false;
@@ -238,7 +294,11 @@ export class SnmpService implements OnModuleInit {
               : await this.productionRead(printer);
 
           if (success && forceClosing) {
-            await this.processMonthlyClosing(printer, new Date(), forceClosing);
+            // Auto (forPreviousMonth): no pisa un cierre ya existente.
+            // Manual: forceUpdate=true para permitir adelantar/rehacer.
+            await this.processMonthlyClosing(printer, new Date(), !forPreviousMonth, {
+              forPreviousMonth,
+            });
           }
         } catch (error) {
           this.logger.error(`Error procesando evento SNMP para ${printer.ipPrinter || printerId}:`, error);
@@ -302,6 +362,8 @@ export class SnmpService implements OnModuleInit {
         try {
           const tonerLvl = await driver.getTonerLevel(session, config);
           const totalPages = await driver.getTotalPages(session, config);
+          const printOnly = await driver.getPrintOnlyPages(session, config);
+          const copyOnly = await driver.getCopyOnlyPages(session, config);
           const kitLvl = await driver.getMaintenanceKitLevel(session, config);
           const imgLvl = await driver.getImageUnitLevel(session, config);
 
@@ -311,15 +373,25 @@ export class SnmpService implements OnModuleInit {
           printer.printerStatus = 'online';
           printer.totalPagesPrinted = totalPages.toString();
 
-          // Estas impresoras no exponen un contador separado de impresión/copia vía SNMP.
-          // Mantenemos el invariante coherente: copia <= total y impresión = total - copia,
-          // evitando el bug histórico donde print_only superaba al total.
-          const currentCopy = Math.min(
-            parseInt(printer.copyPages || '0', 10),
-            totalPages,
-          );
-          printer.copyPages = currentCopy.toString();
-          printer.printOnlyPages = Math.max(totalPages - currentCopy, 0).toString();
+          // Kyocera expone impresión/copia por KMCOMMON-MIB. Si no hay OIDs
+          // (Lexmark/generic), conservamos el invariante histórico.
+          if (printOnly !== null && copyOnly !== null) {
+            printer.printOnlyPages = printOnly.toString();
+            printer.copyPages = copyOnly.toString();
+          } else if (printOnly !== null) {
+            printer.printOnlyPages = printOnly.toString();
+            printer.copyPages = Math.max(totalPages - printOnly, 0).toString();
+          } else if (copyOnly !== null) {
+            printer.copyPages = copyOnly.toString();
+            printer.printOnlyPages = Math.max(totalPages - copyOnly, 0).toString();
+          } else {
+            const currentCopy = Math.min(
+              parseInt(printer.copyPages || '0', 10),
+              totalPages,
+            );
+            printer.copyPages = currentCopy.toString();
+            printer.printOnlyPages = Math.max(totalPages - currentCopy, 0).toString();
+          }
 
           // Solo persistimos niveles válidos (0-100); null = el dispositivo no lo reporta.
           if (tonerLvl !== null && tonerLvl !== undefined) {
@@ -332,6 +404,8 @@ export class SnmpService implements OnModuleInit {
             printer.uniImgLvl = imgLvl;
           }
 
+          await this.syncAssetFromSnmp(printer.assetId, driver, session);
+
           await this.telemetryProcessor.processTonerTelemetry(printer.assetId, tonerLvl, ip);
 
           printer.lastReadAt = new Date();
@@ -340,8 +414,9 @@ export class SnmpService implements OnModuleInit {
 
           this.logger.log(
             `Lectura SNMP exitosa para ${printer.assetId} (${ip}) [${driver.getBrand()}]: ` +
-              `tóner=${tonerLvl ?? 'N/D'}%, páginas=${totalPages}, kit=${kitLvl ?? 'N/D'}%, imagen=${imgLvl ?? 'N/D'}% ` +
-              `(delta=${delta})`,
+              `tóner=${tonerLvl ?? 'N/D'}%, páginas=${totalPages}, ` +
+              `impresión=${printOnly ?? 'N/D'}, copia=${copyOnly ?? 'N/D'}, ` +
+              `kit=${kitLvl ?? 'N/D'}%, imagen=${imgLvl ?? 'N/D'}% (delta=${delta})`,
           );
 
           return true;
@@ -382,6 +457,46 @@ export class SnmpService implements OnModuleInit {
     return false;
   }
 
+  /**
+   * Sincroniza marca/modelo/serie del activo SAI con lo que reporta el dispositivo.
+   * Útil cuando se reemplaza hardware manteniendo la misma IP.
+   */
+  private async syncAssetFromSnmp(
+    assetId: string,
+    driver: { getBrand(): string; getModelName(session: any, oids?: any): Promise<string>; getSerialNumber(session: any, oids?: any): Promise<string> },
+    session: any,
+  ): Promise<void> {
+    try {
+      const model = (await driver.getModelName(session)).trim();
+      const serial = (await driver.getSerialNumber(session)).trim();
+      if (!model || model === 'Desconocido') return;
+      if (!serial || serial === 'N/A') return;
+
+      const asset = await this.assetRepository.findOne({ where: { id: assetId } });
+      if (!asset) return;
+
+      const marca = driver.getBrand();
+      const changed =
+        asset.marca !== marca ||
+        asset.modelo !== model ||
+        asset.serie !== serial;
+
+      if (!changed) return;
+
+      asset.marca = marca;
+      asset.modelo = model;
+      asset.serie = serial;
+      await this.assetRepository.save(asset);
+      this.logger.log(
+        `Inventario actualizado para asset ${assetId}: ${marca} ${model} (${serial})`,
+      );
+    } catch (error) {
+      this.logger.debug(
+        `No se pudo sincronizar inventario del asset ${assetId}: ${error?.message || error}`,
+      );
+    }
+  }
+
   private readSnmpOids(ip: string, oids: string[]): Promise<any[]> {
     return new Promise((resolve, reject) => {
       const session = this.createSnmpSession(ip);
@@ -396,7 +511,8 @@ export class SnmpService implements OnModuleInit {
   private async processMonthlyClosing(
     printer: Printer,
     date: Date = new Date(),
-    forceUpdate: boolean = false
+    forceUpdate: boolean = false,
+    options?: { forPreviousMonth?: boolean },
   ) {
     const mxTime = new Date(
       date.toLocaleString('en-US', { timeZone: 'America/Mexico_City' }),
@@ -405,8 +521,13 @@ export class SnmpService implements OnModuleInit {
     let targetYear = mxTime.getFullYear();
     let targetMonth = mxTime.getMonth() + 1; // 1-12
 
-    // Lógica de Ventana: Si estamos en los primeros 5 días, el cierre es para el mes pasado
-    if (mxTime.getDate() <= 5) {
+    if (options?.forPreviousMonth) {
+      // Cierre automático del primer día hábil: siempre el mes calendario anterior.
+      const prev = this.previousCalendarMonth(mxTime);
+      targetYear = prev.year;
+      targetMonth = prev.month;
+    } else if (mxTime.getDate() <= 5) {
+      // Manual en ventana temprana: el cierre es para el mes pasado.
       targetMonth -= 1;
       if (targetMonth === 0) {
         targetMonth = 12;
@@ -505,8 +626,10 @@ export class SnmpService implements OnModuleInit {
       stat.updatedAt = new Date();
 
       await this.printerMonthlyStatRepository.save(stat);
-      this.logger.debug(
-        `Monthly stat saved for printer ${printer.assetId}. Total Delta: ${printTotalDelta}, Print: ${printOnlyDelta}, Copy: ${copyDelta}`,
+      this.logger.log(
+        `Cierre ${currentYear}-${String(currentMonth).padStart(2, '0')} guardado para ${printer.assetId}. ` +
+          `Total Δ=${printTotalDelta}, impresión Δ=${printOnlyDelta}, copia Δ=${copyDelta}` +
+          (options?.forPreviousMonth ? ' (automático)' : forceUpdate ? ' (manual)' : ''),
       );
     } catch (err) {
       this.logger.error(

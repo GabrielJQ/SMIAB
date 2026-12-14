@@ -23,10 +23,15 @@ export interface AttentionRequiredPrinter {
 
 /**
  * @hook useAttentionRequired
- * @description Recupera la lista de impresoras que requieren atención inmediata y permite resolver alertas.
+ * @description Recupera alertas pendientes de la unidad y permite resolver una o varias.
  */
 export function useAttentionRequired() {
     const queryClient = useQueryClient();
+
+    const invalidate = () => {
+        queryClient.invalidateQueries({ queryKey: ['printers', 'attention-required'] });
+        queryClient.invalidateQueries({ queryKey: ['printers', 'status'] });
+    };
 
     const query = useQuery({
         queryKey: ['printers', 'attention-required'],
@@ -34,22 +39,31 @@ export function useAttentionRequired() {
             const { data } = await api.get<AttentionRequiredPrinter[]>('/printers/unit/attention-required');
             return data;
         },
-        refetchInterval: 5 * 60 * 1000, // Cada 5 minutos (es crítico)
+        refetchInterval: 5 * 60 * 1000,
     });
 
     const resolveMutation = useMutation({
         mutationFn: async (alertId: string) => {
             return api.post(`/printers/alerts/${alertId}/resolve`);
         },
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['printers', 'attention-required'] });
-            queryClient.invalidateQueries({ queryKey: ['printers', 'status'] });
+        onSuccess: invalidate,
+    });
+
+    const resolveManyMutation = useMutation({
+        mutationFn: async (alertIds: string[]) => {
+            const results = await Promise.allSettled(
+                alertIds.map((id) => api.post(`/printers/alerts/${id}/resolve`)),
+            );
+            const failed = results.filter((r) => r.status === 'rejected').length;
+            return { total: alertIds.length, failed, ok: alertIds.length - failed };
         },
+        onSuccess: invalidate,
     });
 
     return {
         ...query,
         resolveAlert: resolveMutation.mutateAsync,
-        isResolving: resolveMutation.isPending,
+        resolveAlerts: resolveManyMutation.mutateAsync,
+        isResolving: resolveMutation.isPending || resolveManyMutation.isPending,
     };
 }

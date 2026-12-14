@@ -160,7 +160,7 @@ export const GeneralStatsWidget = () => {
                     </div>
                 </div>
             )}
-            <DashboardCard className="min-h-[400px] flex-1 flex flex-col justify-between h-full">
+            <DashboardCard minHeight="min-h-[520px]" className="flex flex-col h-auto">
                 {/* Decoration */}
                 <div className="absolute bottom-0 left-0 w-80 h-80 bg-gradient-to-tr from-slate-100/50 to-transparent rounded-full blur-3xl translate-y-1/3 -translate-x-1/4 pointer-events-none" />
 
@@ -232,14 +232,14 @@ export const GeneralStatsWidget = () => {
                     </div>
                 </div>
 
-                <div className="w-full h-[350px] mt-4 relative z-10 flex-1">
+                <div className="w-full h-[350px] mt-4 relative z-10 shrink-0">
                     {(!historyData) ? (
                         <div className="h-full flex flex-col items-center justify-center opacity-50">
                             <Globe className="w-12 h-12 text-slate-300 mb-4" />
                             <p className="text-sm font-bold text-slate-300 uppercase tracking-widest">Sin datos disponibles</p>
                         </div>
                     ) : (
-                        <ResponsiveContainer width="100%" height="100%">
+                        <ResponsiveContainer width="100%" height={350}>
                             <ComposedChart
                                 data={chartData}
                                 margin={{ top: 20, right: 10, left: -20, bottom: 15 }}

@@ -27,13 +27,13 @@ export class ReportsConsumablesService {
   private readonly logger = new Logger(ReportsConsumablesService.name);
 
   /**
-   * @private
-   * @property {pLimit.Limit} limit
-   * @description Embudo de ejecución (Funnel) que limita a Puppeteer a una única instancia concurrente.
-   * Debido a que cada instancia consume ~200MB de RAM, esta protección previene errores de "Out of Memory" (OOM)
-   * si varios usuarios solicitan reportes simultáneamente.
+   * Colas separadas: el envío manual (HTTP/toast) no debe esperar detrás del
+   * backlog automático de TONER_LOW (medido ~23 s/correo; 9 equipos bajos
+   * encolados en serie superan fácil el timeout del front de 120 s).
+   * Cada cola sigue siendo 1 Chrome a la vez; como máximo 2 en paralelo.
    */
-  private readonly limit = pLimit(1);
+  private readonly manualLimit = pLimit(1);
+  private readonly autoLimit = pLimit(1);
 
   private escapeHtml(value: unknown): string {
     return String(value ?? 'N/D')
@@ -387,20 +387,62 @@ export class ReportsConsumablesService {
    * @returns {Promise<void>}
    * @protected_by p-limit(1) - Protección de memoria para prevenir desbordamientos de RAM (OOM).
    */
+  /**
+   * Encola en segundo plano (alertas automáticas). No espera al SMTP.
+   * Usa cola `auto` para no bloquear el botón manual del dashboard.
+   */
   async enqueueConsumableRequest(printerId: string, printerIp: string, userEmail: string) {
     this.logger.log(`Encolando solicitud de consumibles para ${printerId}...`);
-    this.eventEmitter.emit('report.consumable.requested', { printerId, printerIp, userEmail });
-    return { 
-      success: true, 
-      message: 'Solicitud encolada exitosamente. El correo será enviado en breve.' 
+    this.autoLimit(() =>
+      this.runConsumableRequest({ printerId, printerIp, userEmail, lane: 'auto' }),
+    ).catch((error) => {
+      this.logger.error(
+        `Fallo envío encolado de consumibles (${printerId}): ${error?.message || error}`,
+      );
+    });
+    return {
+      success: true,
+      message: 'Solicitud encolada exitosamente. El correo será enviado en breve.',
     };
   }
 
+  /**
+   * Ejecuta captura + envío y resuelve cuando el correo ya se despachó por SMTP.
+   * Usado por el endpoint manual para que el toast del frontend sea real.
+   */
+  async sendConsumableRequest(printerId: string, printerIp: string, userEmail: string) {
+    return this.manualLimit(() =>
+      this.runConsumableRequest({ printerId, printerIp, userEmail, lane: 'manual' }),
+    );
+  }
+
   @OnEvent('report.consumable.requested', { async: true })
-  private async processConsumableRequestEvent(payload: { printerId: string, printerIp: string, userEmail: string }) {
-    const { printerId, printerIp, userEmail } = payload;
-    return this.limit(async () => {
-      this.logger.log(`Iniciando solicitud de consumibles para impresora ${printerId} (${printerIp})`);
+  private async processConsumableRequestEvent(payload: {
+    printerId: string;
+    printerIp: string;
+    userEmail: string;
+  }) {
+    return this.autoLimit(() =>
+      this.runConsumableRequest({ ...payload, lane: 'auto' }),
+    );
+  }
+
+  private async runConsumableRequest(payload: {
+    printerId: string;
+    printerIp: string;
+    userEmail: string;
+    lane: 'manual' | 'auto';
+  }) {
+    const { printerId, printerIp, userEmail, lane } = payload;
+    const startedAt = Date.now();
+    const mark = (step: string) => {
+      this.logger.log(
+        `[consumables/${lane}] ${printerId} +${Date.now() - startedAt}ms — ${step}`,
+      );
+    };
+
+    try {
+      mark(`inicio (${printerIp} → ${userEmail})`);
 
       // 1. Obtener información detallada de la impresora y su resguardante
       const printer = await this.printerRepository.findOne({
@@ -452,16 +494,32 @@ export class ReportsConsumablesService {
 
       const snmpMode = this.configService.get<string>('SNMP_MODE', 'simulation');
       let screenshot: Buffer | undefined;
-      let statusPagePdf: Buffer;
+      let statusPagePdf: Buffer | undefined;
       let renderValidated = false;
       const networkStatus = await this.readNetworkStatus(data.ip);
+      mark(`SNMP red listo`);
 
-      const browser = await puppeteer.launch({
-        headless: true,
-        args: ['--no-sandbox', '--disable-setuid-sandbox'],
-      });
+      // Chrome del sistema: en producción (PM2/root) el cache de Puppeteer suele
+      // no existir y `launch()` revienta antes de sendMail.
+      const executablePath =
+        this.configService.get<string>('PUPPETEER_EXECUTABLE_PATH') ||
+        '/usr/bin/google-chrome';
 
+      let browser: Awaited<ReturnType<typeof puppeteer.launch>> | null = null;
       try {
+        // acceptInsecureCerts: MA4000wifx fuerza HTTP→HTTPS con cert autofirmado.
+        browser = await puppeteer.launch({
+          headless: true,
+          executablePath,
+          acceptInsecureCerts: true,
+          args: [
+            '--no-sandbox',
+            '--disable-setuid-sandbox',
+            '--ignore-certificate-errors',
+          ],
+        });
+        mark('Chrome launch');
+
         const page = await browser.newPage();
 
         // Ajustamos un viewport fijo (resolución de pantalla) para evitar que
@@ -490,24 +548,37 @@ export class ReportsConsumablesService {
           `);
           renderValidated = true;
         } else {
-          const maxAttempts = 3;
+          const isKyocera = (data.marca || '')
+            .toLowerCase()
+            .includes('kyocera');
+          // MA4000wifx exige HTTPS; M3145/Lexmark suelen responder en HTTP.
+          // Probamos el protocolo preferido y caemos al alterno si falla.
+          const panelUrls = isKyocera
+            ? [`https://${printerIp}/`, `http://${printerIp}/`]
+            : [`http://${printerIp}/`, `https://${printerIp}/`];
+
+          // Auto: menos reintentos; el PDF SNMP basta y no debe saturar la cola.
+          const maxAttempts = lane === 'auto' ? 1 : 2;
 
           for (
             let attempt = 1;
             attempt <= maxAttempts && !renderValidated;
             attempt++
           ) {
+            const panelUrl = panelUrls[(attempt - 1) % panelUrls.length];
             try {
-              this.logger.log(
-                `Navegando a http://${printerIp}... (Intento ${attempt}/${maxAttempts})`,
-              );
+              mark(`goto ${panelUrl} (intento ${attempt}/${maxAttempts})`);
 
-              await page.goto(`http://${printerIp}`, {
-                timeout: 30000,
+              await page.goto(panelUrl, {
+                timeout: lane === 'auto' ? 20000 : 30000,
                 waitUntil: 'networkidle2',
               });
+              mark(`goto ok intento ${attempt}`);
 
               renderValidated = await this.waitForPanelRender(page);
+              mark(
+                `panel ${renderValidated ? 'estable' : 'sin datos'} intento ${attempt}`,
+              );
 
               if (!renderValidated) {
                 this.logger.warn(
@@ -520,11 +591,9 @@ export class ReportsConsumablesService {
               );
 
               if (attempt === maxAttempts) {
+                // No abortar el correo: el PDF de estado SNMP sigue siendo útil.
                 this.logger.error(
-                  `Agotados los intentos para cargar la interfaz de ${printerIp}.`,
-                );
-                throw new InternalServerErrorException(
-                  `La impresora http://${printerIp} no responde o su interfaz está colapsada.`,
+                  `Agotados los intentos para cargar la interfaz de ${printerIp}; se envía el correo sin captura del panel.`,
                 );
               }
             }
@@ -568,32 +637,47 @@ export class ReportsConsumablesService {
         } finally {
           await statusPage.close();
         }
-
-        const attachments: Array<{
-          filename: string;
-          content: Buffer;
-          cid?: string;
-          contentType?: string;
-        }> = [];
-
-        if (screenshot) {
-          attachments.push({
-            filename: 'reporte_consumibles.png',
-            content: screenshot,
-            cid: 'screenshot',
-          });
+      } catch (visualError) {
+        this.logger.error(
+          `No se pudo generar evidencia visual para ${printerIp}: ${visualError?.message || visualError}. Se envía el correo igual.`,
+        );
+      } finally {
+        if (browser) {
+          try {
+            await browser.close();
+          } catch {
+            /* ignore */
+          }
         }
+      }
 
+      const attachments: Array<{
+        filename: string;
+        content: Buffer;
+        cid?: string;
+        contentType?: string;
+      }> = [];
+
+      if (screenshot) {
+        attachments.push({
+          filename: 'reporte_consumibles.png',
+          content: screenshot,
+          cid: 'screenshot',
+        });
+      }
+
+      if (statusPagePdf) {
         attachments.push({
           filename: `pagina_estado_${printer.assetId}.pdf`,
           content: statusPagePdf,
           contentType: 'application/pdf',
         });
+      }
 
-        await this.mailerService.sendMail({
-          to: userEmail,
-          subject: `Solicitud de Consumibles - ${data.marca} ${data.modelo} - ${data.serie}`,
-          html: `
+      await this.mailerService.sendMail({
+        to: userEmail,
+        subject: `Solicitud de Consumibles - ${data.marca} ${data.modelo} - ${data.serie}`,
+        html: `
             <div style="font-family: Arial, sans-serif; color: #000; max-width: 850px; margin: 0 auto; border: 1px solid #eaeaea; padding: 20px; box-shadow: 0 4px 6px rgba(0,0,0,0.05);">
               
               <!-- Mensaje Dinámico Superior -->
@@ -682,20 +766,25 @@ export class ReportsConsumablesService {
 
               <!-- Captura de Pantalla -->
               <div style="padding: 15px; text-align: center; border-top: 1px solid #000; background-color: #f9f9f9;">
-                ${screenshot
-              ? `<img src="cid:screenshot" alt="Panel de Impresora" style="max-width: 100%; height: auto; display: block; margin: 0 auto; border: 1px solid #ccc;" />`
-              : `<p style="margin: 0; font-size: 13px; color: #555;">No fue posible capturar el panel web de la impresora en este momento. Los niveles y contadores se detallan en la página de estado adjunta en PDF.</p>`
-            }
+                ${
+                  screenshot
+                    ? `<img src="cid:screenshot" alt="Panel de Impresora" style="max-width: 100%; height: auto; display: block; margin: 0 auto; border: 1px solid #ccc;" />`
+                    : `<p style="margin: 0; font-size: 13px; color: #555;">No fue posible capturar el panel web de la impresora en este momento. Los niveles y contadores se detallan en la página de estado adjunta en PDF.</p>`
+                }
               </div>
             </div>
           `,
-          attachments: attachments,
-        });
+        attachments,
+      });
 
-        this.logger.log(`Correo enviado exitosamente a ${userEmail}`);
-      } finally {
-        await browser.close();
-      }
-    });
+      mark(`SMTP ok → ${userEmail} (total ${Date.now() - startedAt}ms)`);
+      return {
+        success: true,
+        message: `Correo enviado exitosamente a ${userEmail}`,
+      };
+    } catch (error) {
+      mark(`ERROR tras ${Date.now() - startedAt}ms: ${error?.message || error}`);
+      throw error;
+    }
   }
 }

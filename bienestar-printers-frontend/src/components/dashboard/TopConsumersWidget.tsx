@@ -24,14 +24,14 @@ export const TopConsumersWidget: React.FC = () => {
     }
 
     return (
-        <DashboardCard className="p-6 flex flex-col min-h-[450px] h-full">
+        <DashboardCard className="p-6 flex flex-col min-h-0 h-full">
             {/* Header exacto según referencia */}
-            <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest flex items-center gap-2 mb-8 shrink-0">
+            <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest flex items-center gap-2 mb-6 shrink-0">
                 <Activity className="w-4 h-4 text-guinda-700" />
                 Top Consumidores {periodLabel && <span className="text-slate-300">— {periodLabel}</span>}
             </h3>
 
-            <div className="overflow-hidden space-y-8 pr-1 flex-grow">
+            <div className="overflow-y-auto space-y-6 pr-1 flex-1 min-h-0">
                 {(printers.length === 0) ? (
                     <div className="h-full flex flex-col items-center justify-center opacity-50">
                         <Activity className="w-12 h-12 text-slate-300 mb-4" />

@@ -138,9 +138,15 @@ export class TelemetryProcessor {
           );
           
           try {
-            await this.reportService.enqueueConsumableRequest(printerId, printerIp || alertToNotify.printer?.ipPrinter, recipientEmail);
-            
-            // Protección contra metadata null y actualización segura
+            // Encola (async). Solo marcamos emailSent si la encolada no lanza;
+            // el envío real ocurre en ReportsConsumablesService y ya no aborta
+            // si falla Puppeteer/Chrome.
+            await this.reportService.enqueueConsumableRequest(
+              printerId,
+              printerIp || alertToNotify.printer?.ipPrinter,
+              recipientEmail,
+            );
+
             const currentMetadata = alertToNotify.metadata || {};
             alertToNotify.metadata = {
               ...currentMetadata,
@@ -150,7 +156,10 @@ export class TelemetryProcessor {
             };
             await this.alertRepository.save(alertToNotify);
           } catch (mailError) {
-            this.logger.error(`Error al enviar correo automático para ${printerId}:`, mailError);
+            this.logger.error(
+              `Error al encolar/enviar correo automático para ${printerId}:`,
+              mailError,
+            );
           }
         }
       }

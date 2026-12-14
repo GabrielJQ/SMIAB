@@ -611,7 +611,8 @@ export class PrintersController {
       throw new BadRequestException('No hay correo destinatario disponible para la unidad');
     }
 
-    return this.reportsConsumablesService.enqueueConsumableRequest(
+    // Esperamos el envío real (SMTP) para que el frontend no confirme en falso.
+    return this.reportsConsumablesService.sendConsumableRequest(
       id,
       printer.ipAddress,
       recipient,

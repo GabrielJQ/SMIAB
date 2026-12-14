@@ -21,8 +21,10 @@ export type SnmpDriverConfig = {
 export const SNMP_DRIVERS_CONFIG: Record<string, SnmpDriverConfig> = {
   kyocera: {
     totalPages: '1.3.6.1.4.1.1347.43.10.1.1.12.1.1',
-    printOnly: null,
-    copyOnly: null,
+    // kmMFPCounterTable (KMCOMMON-MIB): función 1 = impresión, 2 = copia.
+    // Validado en ECOSYS MA4000wifx y M3145idn (impresión + copia = total).
+    printOnly: '1.3.6.1.4.1.1347.42.3.1.1.1.1.1',
+    copyOnly: '1.3.6.1.4.1.1347.42.3.1.1.1.1.2',
     tonerLevel: '1.3.6.1.2.1.43.11.1.1.9.1.1',
     tonerMaxCapacity: '1.3.6.1.2.1.43.11.1.1.8.1.1',
     // En las Kyocera de la red el índice 2 corresponde al "Waste Toner Box",
