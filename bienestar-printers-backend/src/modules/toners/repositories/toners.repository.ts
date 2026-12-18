@@ -86,11 +86,15 @@ export class TonersRepository {
       printers!inner (
         asset_id,
         name_printer,
-        unit_id
+        unit_id,
+        assets!inner (
+          estado
+        )
       )
     `,
     )
     .eq('printers.unit_id', unitId)
+    .neq('printers.assets.estado', 'BAJA')
     .order('changed_at', { ascending: false })
     .limit(limit);
 
@@ -121,11 +125,15 @@ export class TonersRepository {
       printers!inner (
         asset_id,
         name_printer,
-        unit_id
+        unit_id,
+        assets!inner (
+          estado
+        )
       )
     `,
     )
     .eq('printers.unit_id', unitId)
+    .neq('printers.assets.estado', 'BAJA')
     .gte('changed_at', startDate.toISOString())
     .order('changed_at', { ascending: false });
 
@@ -147,7 +155,9 @@ export class TonersRepository {
     .addSelect('EXTRACT(MONTH FROM change.changedAt)', 'month')
     .addSelect('COUNT(change.id)', 'toner_count')
     .innerJoin('change.printer', 'printer')
+    .innerJoin('printer.asset', 'asset')
     .where('printer.unitId = :unitId', { unitId })
+    .andWhere("UPPER(COALESCE(asset.estado, '')) <> 'BAJA'")
     .andWhere('EXTRACT(YEAR FROM change.changedAt) = :year', { year })
     .andWhere('EXTRACT(MONTH FROM change.changedAt) <= :month', { month })
     .groupBy('EXTRACT(YEAR FROM change.changedAt)')
@@ -194,8 +204,10 @@ export class TonersRepository {
     .addSelect('change.changedAt', 'changedAt')
     .addSelect('change.detectionType', 'detectionType')
     .innerJoin('change.printer', 'printer')
+    .innerJoin('printer.asset', 'asset')
     .leftJoin('printer.department', 'department')
     .where('printer.unitId = :unitId', { unitId })
+    .andWhere("UPPER(COALESCE(asset.estado, '')) <> 'BAJA'")
     .andWhere('change.changedAt >= :startDate', { startDate })
     .andWhere('change.changedAt < :endDate', { endDate })
     .orderBy('change.changedAt', 'DESC')

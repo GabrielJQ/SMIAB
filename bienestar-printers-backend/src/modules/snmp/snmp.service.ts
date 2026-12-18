@@ -325,7 +325,11 @@ export class SnmpService implements OnModuleInit {
     }
 
     const forPreviousMonth = !!options?.forPreviousMonth;
-    const query = this.printerRepository.createQueryBuilder('printer').where('printer.ip_printer IS NOT NULL');
+    const query = this.printerRepository
+      .createQueryBuilder('printer')
+      .innerJoin('printer.asset', 'asset')
+      .where('printer.ip_printer IS NOT NULL')
+      .andWhere("UPPER(COALESCE(asset.estado, '')) <> 'BAJA'");
     if (assetId) query.andWhere('printer.asset_id = :assetId', { assetId });
 
     if (Array.isArray(unitId) && unitId.length > 0) {
@@ -383,8 +387,17 @@ export class SnmpService implements OnModuleInit {
     await this.scanLimit(async () => {
       let success = false;
       try {
-        const printer = await this.printerRepository.findOne({ where: { assetId: printerId } });
+        const printer = await this.printerRepository.findOne({
+          where: { assetId: printerId },
+          relations: ['asset'],
+        });
         if (!printer) return;
+        if ((printer.asset?.estado || '').trim().toUpperCase() === 'BAJA') {
+          this.logger.warn(
+            `Evento SNMP omitido para asset ${printerId} con estado BAJA.`,
+          );
+          return;
+        }
         if (!this.isUnitAllowed(printer.unitId)) {
           this.logger.warn(
             `Evento SNMP omitido para asset ${printerId} (unit_id=${printer.unitId}) fuera de SNMP_UNIT_IDS.`,

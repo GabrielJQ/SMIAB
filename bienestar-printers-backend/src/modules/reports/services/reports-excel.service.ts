@@ -36,11 +36,15 @@ export class ReportsExcelService {
       throw new BadRequestException('El mes es requerido para reportes mensuales');
     }
 
-    const printers = await this.printerRepository.find({
-      where: { unitId: userUnitId },
-      relations: ['asset', 'department', 'unit'],
-      order: { ipPrinter: 'ASC' },
-    });
+    const printers = await this.printerRepository
+      .createQueryBuilder('printer')
+      .innerJoinAndSelect('printer.asset', 'asset')
+      .leftJoinAndSelect('printer.department', 'department')
+      .leftJoinAndSelect('printer.unit', 'unit')
+      .where('printer.unitId = :unitId', { unitId: userUnitId })
+      .andWhere("UPPER(COALESCE(asset.estado, '')) <> 'BAJA'")
+      .orderBy('printer.ipPrinter', 'ASC')
+      .getMany();
 
     const isMonthly = dto.type === ReportType.MONTHLY;
     const sheetName = isMonthly ? `Mensual ${dto.month}-${dto.year}` : `Anual ${dto.year}`;

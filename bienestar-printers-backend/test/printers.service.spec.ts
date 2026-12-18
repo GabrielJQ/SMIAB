@@ -17,9 +17,10 @@ describe('PrintersService', () => {
 
   beforeEach(async () => {
     const mockQueryBuilder = {
+      innerJoin: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
       andWhere: jest.fn().mockReturnThis(),
-      getCount: jest.fn().mockResolvedValue(2),
+      getCount: jest.fn().mockResolvedValueOnce(5).mockResolvedValueOnce(2),
     };
 
     mockRepository = {

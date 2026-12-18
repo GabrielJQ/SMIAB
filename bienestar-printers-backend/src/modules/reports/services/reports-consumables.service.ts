@@ -445,27 +445,28 @@ export class ReportsConsumablesService {
     try {
       mark(`inicio (${printerIp} → ${userEmail})`);
 
-      // 1. Obtener información detallada de la impresora y su resguardante
-      const printer = await this.printerRepository.findOne({
-        where: { assetId: printerId },
-        relations: [
-          'asset',
-          'asset.currentAssignment',
-          'asset.currentAssignment.employee',
-          'asset.currentAssignment.employee.department',
-          'asset.currentAssignment.employee.department.address',
-          'department',
-          'department.address',
-          'department.unit',
-        ],
-      });
+      // 1. Obtener información detallada de la impresora y su resguardante vigente (is_current = true)
+      const printer = await this.printerRepository
+        .createQueryBuilder('printer')
+        .leftJoinAndSelect('printer.asset', 'asset')
+        .leftJoinAndSelect('asset.assignments', 'assignment', 'assignment.is_current = true')
+        .leftJoinAndSelect('assignment.employee', 'employee')
+        .leftJoinAndSelect('employee.department', 'employeeDepartment')
+        .leftJoinAndSelect('employeeDepartment.address', 'employeeDepartmentAddress')
+        .leftJoinAndSelect('printer.department', 'department')
+        .leftJoinAndSelect('department.address', 'departmentAddress')
+        .leftJoinAndSelect('department.unit', 'departmentUnit')
+        .where('printer.assetId = :printerId', { printerId })
+        .getOne();
 
       if (!printer) {
         throw new InternalServerErrorException(`No se encontró la impresora con ID ${printerId}`);
       }
 
       const asset = printer.asset;
-      const assignment = asset?.currentAssignment;
+      const assignment =
+        asset?.assignments?.find((item) => item.isCurrent !== false) ||
+        (asset?.currentAssignment?.isCurrent !== false ? asset?.currentAssignment : undefined);
       const employee = assignment?.employee;
       
       // Priorizar el departamento físico de la impresora (Tesoreria) 

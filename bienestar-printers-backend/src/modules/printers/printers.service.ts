@@ -107,9 +107,17 @@ export class PrintersService {
     const startOfToday = new Date();
     startOfToday.setHours(0, 0, 0, 0);
 
-    const totalCount = await this.printerRepository.count({ where: { unitId: userUnitId } });
-    const onlineCount = await this.printerRepository.createQueryBuilder('p')
+    const totalCount = await this.printerRepository
+      .createQueryBuilder('p')
+      .innerJoin('p.asset', 'asset')
       .where('p.unit_id = :unitId', { unitId: userUnitId })
+      .andWhere("UPPER(COALESCE(asset.estado, '')) <> 'BAJA'")
+      .getCount();
+    const onlineCount = await this.printerRepository
+      .createQueryBuilder('p')
+      .innerJoin('p.asset', 'asset')
+      .where('p.unit_id = :unitId', { unitId: userUnitId })
+      .andWhere("UPPER(COALESCE(asset.estado, '')) <> 'BAJA'")
       .andWhere('p.printer_status = :status', { status: 'online' })
       .andWhere('p.last_read_at >= :ago', { ago: startOfToday })
       .getCount();

@@ -145,9 +145,11 @@ export class PrintersStatsService {
         let prevM = currentMonth - 1, prevY = currentYear;
         if (prevM === 0) { prevM = 12; prevY = currentYear - 1; }
         const dynamicSum = await this.printerRepository.createQueryBuilder('p')
+            .innerJoin('p.asset', 'asset')
             .leftJoin('p.monthlyStats', 's', 's.year = :prevY AND s.month = :prevM', { prevY, prevM })
             .select('SUM(CASE WHEN s.print_total_reading IS NULL THEN 0 ELSE (p.total_pages_printed::bigint - s.print_total_reading::bigint) END)', 'total')
             .where('p.unit_id = :unitId', { unitId: userUnitId })
+            .andWhere("UPPER(COALESCE(asset.estado, '')) <> 'BAJA'")
             .andWhere('CASE WHEN s.print_total_reading IS NULL THEN 0 ELSE (p.total_pages_printed::bigint - s.print_total_reading::bigint) END > 10')
             .getRawOne();
 
@@ -163,9 +165,11 @@ export class PrintersStatsService {
     if (!userUnitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
     const rawData = await this.printerRepository.manager.createQueryBuilder(PrinterTonerChange, 'toner')
       .innerJoin('toner.printer', 'printer')
+      .innerJoin('printer.asset', 'asset')
       .select('EXTRACT(YEAR FROM toner.changed_at)', 'year').addSelect('EXTRACT(MONTH FROM toner.changed_at)', 'month')
       .addSelect('CAST(COUNT(toner.id) AS INTEGER)', 'changes')
       .where('printer.unit_id = :unitId', { unitId: userUnitId })
+      .andWhere("UPPER(COALESCE(asset.estado, '')) <> 'BAJA'")
       .andWhere('EXTRACT(YEAR FROM toner.changed_at) = :year', { year })
       .andWhere('EXTRACT(MONTH FROM toner.changed_at) <= :month', { month })
       .groupBy('EXTRACT(YEAR FROM toner.changed_at)').addGroupBy('EXTRACT(MONTH FROM toner.changed_at)')
@@ -177,10 +181,14 @@ export class PrintersStatsService {
 
   async getUnitTopPrintConsumers(userUnitId: string, year: number, month: number) {
     if (!userUnitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
-    const rawData = await this.printerMonthlyStatRepository.createQueryBuilder('stats').innerJoin('stats.printer', 'printer')
+    const rawData = await this.printerMonthlyStatRepository.createQueryBuilder('stats')
+      .innerJoin('stats.printer', 'printer')
+      .innerJoin('printer.asset', 'asset')
       .select('printer.assetId', 'printerId').addSelect('printer.namePrinter', 'name')
       .addSelect('CAST(SUM(stats.print_total_delta) AS INTEGER)', 'totalImpressions')
-      .where('printer.unitId = :unitId', { unitId: userUnitId }).andWhere('stats.year = :year', { year }).andWhere('stats.month = :month', { month })
+      .where('printer.unitId = :unitId', { unitId: userUnitId })
+      .andWhere("UPPER(COALESCE(asset.estado, '')) <> 'BAJA'")
+      .andWhere('stats.year = :year', { year }).andWhere('stats.month = :month', { month })
       .groupBy('printer.assetId').addGroupBy('printer.namePrinter')
       .orderBy('CAST(SUM(stats.print_total_delta) AS INTEGER)', 'DESC').getRawMany();
 
@@ -188,10 +196,12 @@ export class PrintersStatsService {
     if (rawData.length === 0 && year === today.getFullYear() && month === (today.getMonth() + 1)) {
         let prevM = month - 1, prevY = year; if (prevM === 0) { prevM = 12; prevY = year - 1; }
         const dynamicData = await this.printerRepository.createQueryBuilder('printer')
+          .innerJoin('printer.asset', 'asset')
           .leftJoin('printer.monthlyStats', 'prevstats', 'prevstats.year = :prevY AND prevstats.month = :prevM', { prevY, prevM })
           .select('printer.assetId', 'printerId').addSelect('printer.namePrinter', 'name')
           .addSelect('CAST(CASE WHEN prevstats.print_total_reading IS NULL THEN 0 ELSE printer.total_pages_printed::bigint - prevstats.print_total_reading::bigint END AS INTEGER)', 'totalImpressions')
           .where('printer.unitId = :unitId', { unitId: userUnitId })
+          .andWhere("UPPER(COALESCE(asset.estado, '')) <> 'BAJA'")
           .orderBy('CAST(CASE WHEN prevstats.print_total_reading IS NULL THEN 0 ELSE printer.total_pages_printed::bigint - prevstats.print_total_reading::bigint END AS INTEGER)', 'DESC')
           .limit(10).getRawMany();
 
@@ -209,12 +219,14 @@ export class PrintersStatsService {
     const periodLabel = `${monthNames[displayMonth - 1]} ${targetYear}`;
 
     const rawData = await this.printerRepository.createQueryBuilder('printer')
+      .innerJoin('printer.asset', 'asset')
       .leftJoin('printer.monthlyStats', 'prevstats', 'prevstats.year = :prevY AND prevstats.month = :prevM', { prevY, prevM })
       .leftJoin('printer.tonerChanges', 'tonerchanges', 'EXTRACT(YEAR FROM tonerchanges.changed_at) = :targetYear AND EXTRACT(MONTH FROM tonerchanges.changed_at) = :displayMonth', { targetYear, displayMonth })
       .select('printer.assetId', 'printerId').addSelect('printer.namePrinter', 'name').addSelect('printer.printerStatus', 'status')
       .addSelect('CAST(SUM(CASE WHEN prevstats.print_total_reading IS NULL THEN 0 ELSE (printer.total_pages_printed::bigint - prevstats.print_total_reading::bigint) END) AS INTEGER)', 'impressions')
       .addSelect('CAST(COUNT(tonerchanges.id) AS INTEGER)', 'tonerChanges')
       .where('printer.unitId = :unitId', { unitId: userUnitId })
+      .andWhere("UPPER(COALESCE(asset.estado, '')) <> 'BAJA'")
       .andWhere('CASE WHEN prevstats.print_total_reading IS NULL THEN 0 ELSE (printer.total_pages_printed::bigint - prevstats.print_total_reading::bigint) END > 10')
       .groupBy('printer.assetId').addGroupBy('printer.namePrinter').addGroupBy('printer.printerStatus')
       .orderBy('CAST(SUM(CASE WHEN prevstats.print_total_reading IS NULL THEN 0 ELSE (printer.total_pages_printed::bigint - prevstats.print_total_reading::bigint) END) AS INTEGER)', 'DESC')
@@ -240,11 +252,16 @@ export class PrintersStatsService {
 
   async getPrintersRequiringAttention(userUnitId: string) {
     if (!userUnitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
-    const alerts = await this.alertRepository.find({
-      where: { status: 'PENDING', printer: { unitId: userUnitId } },
-      relations: ['printer', 'printer.department'],
-      order: { createdAt: 'DESC' },
-    });
+    const alerts = await this.alertRepository
+      .createQueryBuilder('alert')
+      .innerJoinAndSelect('alert.printer', 'printer')
+      .innerJoin('printer.asset', 'asset')
+      .leftJoinAndSelect('printer.department', 'department')
+      .where('alert.status = :status', { status: 'PENDING' })
+      .andWhere('printer.unitId = :unitId', { unitId: userUnitId })
+      .andWhere("UPPER(COALESCE(asset.estado, '')) <> 'BAJA'")
+      .orderBy('alert.createdAt', 'DESC')
+      .getMany();
 
     return alerts.map((alert) => ({
       alertId: alert.id, type: alert.type, createdAt: alert.createdAt, metadata: alert.metadata,

@@ -25,6 +25,12 @@ export class Asset {
   @Column({ nullable: true })
   modelo: string;
 
+  @Column({ type: 'varchar', nullable: false, default: 'OPERACION' })
+  estado: string;
+
+  @Column({ type: 'varchar', nullable: true })
+  activo: string | null;
+
   @Column({ name: 'department_id', type: 'bigint', nullable: true })
   departmentId: string;
 

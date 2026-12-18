@@ -81,18 +81,24 @@ export class PrintersRepository {
   }
 
   async getPrintersByAreaQuery(areaId: string) {
-    return this.printerRepo.find({
-      where: { departmentId: areaId },
-      order: { namePrinter: 'ASC' },
-    });
+    return this.printerRepo
+      .createQueryBuilder('printer')
+      .innerJoin('printer.asset', 'asset')
+      .where('printer.departmentId = :areaId', { areaId })
+      .andWhere("UPPER(COALESCE(asset.estado, '')) <> 'BAJA'")
+      .orderBy('printer.namePrinter', 'ASC')
+      .getMany();
   }
 
   async getPrintersByUnitQuery(unitId: string) {
-    return this.printerRepo.find({
-      where: { unitId },
-      relations: ['department'],
-      order: { namePrinter: 'ASC' },
-    });
+    return this.printerRepo
+      .createQueryBuilder('printer')
+      .innerJoin('printer.asset', 'asset')
+      .leftJoinAndSelect('printer.department', 'department')
+      .where('printer.unitId = :unitId', { unitId })
+      .andWhere("UPPER(COALESCE(asset.estado, '')) <> 'BAJA'")
+      .orderBy('printer.namePrinter', 'ASC')
+      .getMany();
   }
 
   async getUnitHistoryQuery(unitId: string, year: number, month: number) {
@@ -105,7 +111,9 @@ export class PrintersRepository {
       .addSelect('SUM(stats.copyDelta)', 'copies')
       .addSelect('SUM(stats.printTotalDelta)', 'print_total')
       .innerJoin('stats.printer', 'printer')
+      .innerJoin('printer.asset', 'asset')
       .where('printer.unitId = :unitId', { unitId })
+      .andWhere("UPPER(COALESCE(asset.estado, '')) <> 'BAJA'")
       .andWhere('stats.year = :year', { year })
       .andWhere('stats.month <= :month', { month })
       .groupBy('stats.year')
@@ -128,10 +136,13 @@ export class PrintersRepository {
   }
 
   async getPrinterSummaryQuery(unitId: string) {
-    return this.printerRepo.find({
-      where: { unitId },
-      relations: ['department'],
-      order: { namePrinter: 'ASC' },
-    });
+    return this.printerRepo
+      .createQueryBuilder('printer')
+      .innerJoin('printer.asset', 'asset')
+      .leftJoinAndSelect('printer.department', 'department')
+      .where('printer.unitId = :unitId', { unitId })
+      .andWhere("UPPER(COALESCE(asset.estado, '')) <> 'BAJA'")
+      .orderBy('printer.namePrinter', 'ASC')
+      .getMany();
   }
 }

@@ -191,10 +191,13 @@ export class PrintersExcelService {
    * @description Genera un Buffer con la plantilla de Excel para carga masiva.
    */
   async getExcelTemplate(year: number, userUnitId: string): Promise<Buffer> {
-    const printers = await this.printerRepository.find({
-      where: { unitId: userUnitId },
-      order: { namePrinter: 'ASC' },
-    });
+    const printers = await this.printerRepository
+      .createQueryBuilder('printer')
+      .innerJoin('printer.asset', 'asset')
+      .where('printer.unitId = :unitId', { unitId: userUnitId })
+      .andWhere("UPPER(COALESCE(asset.estado, '')) <> 'BAJA'")
+      .orderBy('printer.namePrinter', 'ASC')
+      .getMany();
 
     const monthShortNames = [
       'ene', 'feb', 'mar', 'abr', 'may', 'jun',
