@@ -230,6 +230,27 @@ describe('SnmpService — P1-T1 multi-unit isolation & asset overwrite protectio
       expect(service.getSweepStatus('4').updated).toBe(1);
       expect(service.getSweepStatus('6').running).toBe(true);
     });
+
+    it('intersects SNMP_UNIT_IDS in getSweepStatus so super_admin consolidated polling matches executeSweep', async () => {
+      const { service } = buildService(
+        { SNMP_UNIT_IDS: '4,6' },
+        [
+          { assetId: '401', unitId: '4', ipPrinter: '10.101.14.1' },
+          { assetId: '601', unitId: '6', ipPrinter: '10.101.16.1' },
+        ],
+      );
+
+      // super_admin has units ['1', '4', '6'], instance only allows ['4', '6']
+      const res = await service.forcePrinterUpdate(undefined, ['1', '4', '6']);
+      expect(res.success).toBe(true);
+
+      const status = service.getSweepStatus(['1', '4', '6']);
+      expect(status.running).toBe(true);
+      expect(status.total).toBe(2);
+
+      // Polling an unauthorized unit returns idle state
+      expect(service.getSweepStatus('1').running).toBe(false);
+    });
   });
 
   describe('.env.example documentation', () => {

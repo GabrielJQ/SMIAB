@@ -625,8 +625,10 @@ export class PrintersController {
     const printer = await this.printersService.getPrinterById(id, unitIds);
     if (!printer) throw new NotFoundException('Impresora no encontrada');
 
-    // Por defecto se envía al técnico de la unidad; el correo del body tiene prioridad.
-    const technician = await this.printersService.getUnitTechnicianEmail(unitIds);
+    // Por defecto se envía al técnico de la unidad propietaria de la impresora (CONSTITUTION P7);
+    // el correo del body tiene prioridad.
+    const targetUnitScope = printer.unitId ? [printer.unitId] : unitIds;
+    const technician = await this.printersService.getUnitTechnicianEmail(targetUnitScope);
     const recipient = (email || technician.email || user.email || '').trim().toLowerCase();
     if (!recipient) {
       throw new BadRequestException('No hay correo destinatario disponible para la unidad');

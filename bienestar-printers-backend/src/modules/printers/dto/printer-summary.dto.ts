@@ -23,6 +23,10 @@ export class PrinterSummaryDto {
   @ApiProperty({ description: 'Nombre del área', nullable: true })
   area: string | null;
 
+  /** @property {string|null} unitId - Identificador de la Unidad Operativa propietaria. */
+  @ApiProperty({ description: 'ID de la unidad operativa', nullable: true })
+  unitId: string | null;
+
   /** @property {boolean} isOnline - Flag calculado basado en el estado 'ONLINE' del hardware. */
   @ApiProperty({ description: 'Estado de conexión', example: true })
   isOnline: boolean;
@@ -63,6 +67,8 @@ export class PrinterSummaryDto {
       row.department?.areanom ??
       row.areas?.areaname ??
       null;
+    const rawUnitId = row.unit_id ?? row.unitId;
+    this.unitId = rawUnitId !== null && rawUnitId !== undefined ? String(rawUnitId) : null;
 
     const status = (
       row.printer_status ??

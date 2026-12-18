@@ -127,19 +127,23 @@ export class PrintersExcelService {
 
     const uniqueIps = [...new Set(rowIps.map((r) => r.ip))];
     const unitIds = normalizeUnitIds(unitScope);
-    const whereClause: any = { ipPrinter: In(uniqueIps) };
-    if (unitIds.length === 1) {
-      whereClause.unitId = unitIds[0];
-    } else if (unitIds.length > 1) {
-      whereClause.unitId = In(unitIds);
-    }
 
-    const printers =
-      uniqueIps.length > 0
-        ? await this.printerRepository.find({
-            where: whereClause,
-          })
-        : [];
+    let printers: Printer[] = [];
+    if (uniqueIps.length > 0) {
+      const qb = this.printerRepository
+        .createQueryBuilder('printer')
+        .innerJoin('printer.asset', 'asset')
+        .where('printer.ipPrinter IN (:...ips)', { ips: uniqueIps })
+        .andWhere("UPPER(COALESCE(asset.estado, '')) <> 'BAJA'");
+
+      if (unitIds.length === 1) {
+        qb.andWhere('printer.unitId = :unitId', { unitId: unitIds[0] });
+      } else if (unitIds.length > 1) {
+        qb.andWhere('printer.unitId IN (:...unitIds)', { unitIds });
+      }
+
+      printers = await qb.getMany();
+    }
     const printerByIp = new Map(printers.map((p) => [p.ipPrinter, p]));
 
     for (const { rowIndex, ip } of rowIps) {

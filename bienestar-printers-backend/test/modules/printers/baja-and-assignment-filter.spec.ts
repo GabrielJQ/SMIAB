@@ -9,8 +9,10 @@ import { PrintersRepository } from '../../../src/modules/printers/repositories/p
 import { PrintersService } from '../../../src/modules/printers/printers.service';
 import { PrintersStatsService } from '../../../src/modules/printers/printers-stats.service';
 import { ReportsExcelService } from '../../../src/modules/reports/services/reports-excel.service';
+import { PrintersExcelService } from '../../../src/modules/printers/printers-excel.service';
 import { TonersRepository } from '../../../src/modules/toners/repositories/toners.repository';
 import { ReportType } from '../../../src/modules/reports/dto/export-report.dto';
+import * as ExcelJS from 'exceljs';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -188,6 +190,24 @@ describe('P1-T2: Exclude assets.estado = BAJA and enforce asset_assignments.is_c
     };
 
     await excelService.exportExcel('4', { type: ReportType.MONTHLY, year: 2026, month: 12 }, res);
+    expect(hasBajaFilter(printerQb)).toBe(true);
+  });
+
+  it('PrintersExcelService.processExcelHistory excludes BAJA assets during IP lookup', async () => {
+    const printerQb = createMockQb({ getMany: jest.fn().mockResolvedValue([]) });
+    const excelImport = new PrintersExcelService(
+      { createQueryBuilder: jest.fn().mockReturnValue(printerQb) } as any,
+      {} as any,
+    );
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Sheet1');
+    ws.addRow(['ip', 'dic-26', '', '', '']);
+    ws.addRow(['', 'impresiones', 'copia', 'total', 'mensual']);
+    ws.addRow(['10.101.14.99', 10, 5, 15, 15]);
+    const buf = Buffer.from(await wb.xlsx.writeBuffer());
+
+    await excelImport.processExcelHistory(buf, 2026, 12, ['4']);
+    expect(printerQb.innerJoin).toHaveBeenCalledWith('printer.asset', 'asset');
     expect(hasBajaFilter(printerQb)).toBe(true);
   });
 

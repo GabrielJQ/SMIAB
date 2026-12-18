@@ -93,8 +93,38 @@ export class SnmpService implements OnModuleInit {
     return this.snmpAllowedUnitIds.includes(String(unitId).trim());
   }
 
+  private intersectAllowedUnits(unitId?: string | string[]): {
+    effectiveUnitId?: string | string[];
+    requestedUnits: string[];
+    blocked: boolean;
+  } {
+    const requestedUnits = Array.isArray(unitId)
+      ? Array.from(new Set(unitId.map((u) => String(u).trim()).filter(Boolean)))
+      : unitId?.trim()
+        ? [unitId.trim()]
+        : [];
+
+    if (this.snmpAllowedUnitIds.length > 0 && requestedUnits.length > 0) {
+      const effectiveUnits = requestedUnits.filter((u) => this.isUnitAllowed(u));
+      if (effectiveUnits.length === 0) {
+        return { requestedUnits, blocked: true };
+      }
+      return {
+        effectiveUnitId: effectiveUnits.length === 1 ? effectiveUnits[0] : effectiveUnits,
+        requestedUnits,
+        blocked: false,
+      };
+    }
+
+    return { effectiveUnitId: unitId, requestedUnits, blocked: false };
+  }
+
   public getSweepStatus(unitId?: string | string[]): SweepState {
-    const key = this.resolveSweepKey(unitId);
+    const { effectiveUnitId, blocked } = this.intersectAllowedUnits(unitId);
+    if (blocked) {
+      return SnmpService.createIdleSweepState();
+    }
+    const key = this.resolveSweepKey(effectiveUnitId);
     const stored = this.sweepStates.get(key);
     const state = stored ? { ...stored } : SnmpService.createIdleSweepState();
     if (
@@ -289,25 +319,17 @@ export class SnmpService implements OnModuleInit {
     unitId?: string | string[],
     options?: { forPreviousMonth?: boolean },
   ) {
-    const requestedUnits = Array.isArray(unitId)
-      ? Array.from(new Set(unitId.map((u) => String(u).trim()).filter(Boolean)))
-      : unitId?.trim()
-        ? [unitId.trim()]
-        : [];
-
-    if (this.snmpAllowedUnitIds.length > 0 && requestedUnits.length > 0) {
-      const effectiveUnits = requestedUnits.filter((u) => this.isUnitAllowed(u));
-      if (effectiveUnits.length === 0) {
-        this.logger.warn(
-          `Barrido bloqueado: unidad(es) [${requestedUnits.join(',')}] fuera del alcance SNMP_UNIT_IDS=[${this.snmpAllowedUnitIds.join(',')}].`,
-        );
-        return {
-          success: false,
-          message: 'La unidad solicitada no está habilitada para barrido SNMP en esta instancia.',
-        };
-      }
-      unitId = effectiveUnits.length === 1 ? effectiveUnits[0] : effectiveUnits;
+    const { effectiveUnitId, requestedUnits, blocked } = this.intersectAllowedUnits(unitId);
+    if (blocked) {
+      this.logger.warn(
+        `Barrido bloqueado: unidad(es) [${requestedUnits.join(',')}] fuera del alcance SNMP_UNIT_IDS=[${this.snmpAllowedUnitIds.join(',')}].`,
+      );
+      return {
+        success: false,
+        message: 'La unidad solicitada no está habilitada para barrido SNMP en esta instancia.',
+      };
     }
+    unitId = effectiveUnitId;
 
     const sweepKey = this.resolveSweepKey(unitId);
 
@@ -586,7 +608,7 @@ export class SnmpService implements OnModuleInit {
     printerUnitId?: string | null,
   ): Promise<void> {
     try {
-      if (printerUnitId && !this.isUnitAllowed(printerUnitId)) {
+      if (!this.isUnitAllowed(printerUnitId)) {
         this.logger.warn(
           `Sincronización de activo omitida para asset ${assetId} (unit_id=${printerUnitId}) fuera de SNMP_UNIT_IDS.`,
         );

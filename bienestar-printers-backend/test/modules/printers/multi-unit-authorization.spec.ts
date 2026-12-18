@@ -197,14 +197,61 @@ describe('P1-T4: Multi-unit authorization (Jalisco + Colima), areaId->unitId fix
         ['6'],
       );
     });
+
+    it('requestConsumables resolves technician email using the target printer unitId (CONSTITUTION P7)', async () => {
+      const printersService: any = {
+        getPrinterById: jest.fn().mockResolvedValue({
+          id: '101',
+          ipAddress: '10.101.21.50',
+          unitId: '1', // Oaxaca printer
+        }),
+        getUnitTechnicianEmail: jest.fn().mockResolvedValue({
+          email: 'farmengol@alimentacionbienestar.gob.mx',
+          name: 'Oaxaca Tech',
+        }),
+      };
+      const reportsConsumablesService: any = {
+        sendConsumableRequest: jest.fn().mockResolvedValue({ success: true }),
+      };
+      const controller = new PrintersController(
+        printersService,
+        {} as any,
+        {} as any,
+        {} as any,
+        reportsConsumablesService,
+      );
+
+      const superAdmin: any = {
+        sub: 'u-1',
+        email: 'admin@admin.com',
+        role: 'super_admin',
+        unitId: '1',
+        unitIds: ['1', '4', '6'],
+      };
+
+      await controller.requestConsumables(superAdmin, '101', '');
+
+      expect(printersService.getUnitTechnicianEmail).toHaveBeenCalledWith(['1']);
+      expect(reportsConsumablesService.sendConsumableRequest).toHaveBeenCalledWith(
+        '101',
+        '10.101.21.50',
+        'farmengol@alimentacionbienestar.gob.mx',
+      );
+    });
   });
 
   describe('PrintersExcelService.processExcelHistory unit scoping', () => {
-    it('filters IP lookup by unit_id to prevent cross-region IP collisions', async () => {
-      const printerRepo: any = {
-        find: jest.fn().mockResolvedValue([
+    it('filters IP lookup by unit_id and excludes BAJA to prevent cross-region IP collisions', async () => {
+      const printerQb: any = {
+        innerJoin: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        getMany: jest.fn().mockResolvedValue([
           { assetId: '601', ipPrinter: '10.101.14.10', unitId: '6' },
         ]),
+      };
+      const printerRepo: any = {
+        createQueryBuilder: jest.fn(() => printerQb),
       };
       const statQb: any = {
         where: jest.fn().mockReturnThis(),
@@ -229,12 +276,13 @@ describe('P1-T4: Multi-unit authorization (Jalisco + Colima), areaId->unitId fix
 
       await (excelService as any).processExcelHistory(buf, 2026, 12, ['6']);
 
-      expect(printerRepo.find).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({
-            unitId: expect.anything(),
-          }),
-        }),
+      expect(printerQb.innerJoin).toHaveBeenCalledWith('printer.asset', 'asset');
+      expect(printerQb.andWhere).toHaveBeenCalledWith(
+        "UPPER(COALESCE(asset.estado, '')) <> 'BAJA'",
+      );
+      expect(printerQb.andWhere).toHaveBeenCalledWith(
+        'printer.unitId = :unitId',
+        { unitId: '6' },
       );
     });
   });

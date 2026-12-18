@@ -32,9 +32,18 @@ describe('PrintersExcelService', () => {
       getOne: jest.fn().mockResolvedValue(null),
     };
 
+    const printerQb = {
+      innerJoin: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      getMany: jest.fn().mockResolvedValue([]),
+    };
+
     printerRepo = {
       find: jest.fn().mockResolvedValue([]),
       findOne: jest.fn().mockResolvedValue(null),
+      createQueryBuilder: jest.fn(() => printerQb),
+      __qb: printerQb,
     };
 
     statRepo = {
@@ -67,7 +76,7 @@ describe('PrintersExcelService', () => {
   });
 
   it('debería procesar filas en formato ancho con lookup por lote', async () => {
-    printerRepo.find.mockResolvedValue([
+    printerRepo.__qb.getMany.mockResolvedValue([
       { assetId: 'printer-123', ipPrinter: '192.168.1.10' },
     ]);
 
@@ -80,14 +89,14 @@ describe('PrintersExcelService', () => {
     const buffer = await createMockExcelBuffer(data);
     const result = await service.processExcelHistory(buffer, 2025, 3);
 
-    expect(printerRepo.find).toHaveBeenCalled();
+    expect(printerRepo.createQueryBuilder).toHaveBeenCalledWith('printer');
     expect(result.processed).toBe(1);
     expect(result.errors.length).toBe(1);
     expect(statRepo.save).toHaveBeenCalled();
   });
 
   it('debería procesar filas en formato largo', async () => {
-    printerRepo.find.mockResolvedValue([
+    printerRepo.__qb.getMany.mockResolvedValue([
       { assetId: 'printer-xyz', ipPrinter: '10.0.0.5' },
     ]);
 

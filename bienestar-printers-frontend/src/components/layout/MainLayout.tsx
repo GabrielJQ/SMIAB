@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Navbar } from './Navbar';
 import { api, SELECTED_UNIT_STORAGE_KEY } from '@/services/api';
 import { useDashboardStore, type AuthorizedUnit } from '@/store/useDashboardStore';
@@ -10,6 +11,7 @@ interface MainLayoutProps {
 }
 
 export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
+    const queryClient = useQueryClient();
     const { setUnitName, setAuthorizedUnits, setSelectedUnitId } = useDashboardStore();
 
     useEffect(() => {
@@ -37,6 +39,9 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
                         setSelectedUnitId(storedUnitId);
                     } else {
                         setSelectedUnitId('all');
+                        if (storedUnitId && storedUnitId.toLowerCase() !== 'all') {
+                            queryClient.invalidateQueries();
+                        }
                     }
                 }
             } catch (error) {
@@ -45,7 +50,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
         };
 
         fetchUserInfo();
-    }, [setUnitName, setAuthorizedUnits, setSelectedUnitId]);
+    }, [queryClient, setUnitName, setAuthorizedUnits, setSelectedUnitId]);
 
     return (
         <div className="min-h-screen w-full bg-slate-50/50 text-slate-900 flex flex-col font-sans">
