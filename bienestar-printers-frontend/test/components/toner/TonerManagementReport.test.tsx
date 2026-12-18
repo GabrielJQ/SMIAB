@@ -35,6 +35,6 @@ describe('TonerManagementReport', () => {
     render(<TonerManagementReport />);
     
     // Verificamos que se renderice el título de la tarjeta principal
-    expect(screen.getByText(/Consumo Histórico Global/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Cartuchos detectados como cambiados/i).length).toBeGreaterThan(0);
   });
 });

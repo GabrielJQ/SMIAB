@@ -9,6 +9,8 @@ const LARAVEL_URL = process.env.NEXT_PUBLIC_SAI_URL || 'http://127.0.0.1:8000';
 // La IP/Puerto de tu API de NestJS
 const NESTJS_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
 
+export const SELECTED_UNIT_STORAGE_KEY = 'smiab_selected_unit_id';
+
 export const api = axios.create({
     baseURL: NESTJS_URL,
     headers: {
@@ -66,6 +68,16 @@ api.interceptors.request.use(async (config) => {
     // 3. Inyectamos el token en la cabecera para que NestJS nos deje pasar
     if (token) {
         config.headers.Authorization = `Bearer ${token}`;
+    }
+
+    // 4. Inyectamos la Unidad Operativa seleccionada (solo cuando el usuario filtra una U.O. específica)
+    if (typeof window !== 'undefined') {
+        const selectedUnitId = sessionStorage.getItem(SELECTED_UNIT_STORAGE_KEY)?.trim();
+        if (selectedUnitId && selectedUnitId.toLowerCase() !== 'all') {
+            config.headers['X-Unit-Id'] = selectedUnitId;
+        } else if (config.headers && 'X-Unit-Id' in config.headers) {
+            delete config.headers['X-Unit-Id'];
+        }
     }
 
     return config;
