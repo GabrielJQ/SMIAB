@@ -21,7 +21,7 @@ flowchart LR
 
 ---
 
-## Fase 1 — Blindaje Multi-Unidad Nacional y Protección de Oaxaca *(Prioridad 1 — Semana 1)*
+## Fase 1 — Blindaje Multi-Unidad Nacional y Protección de Oaxaca *(COMPLETADA — 18 dic 2026)*
 
 **Objetivo:** Eliminar los 4 riesgos detectados en `SMIAB` antes de activar nuevos módulos o desplegar en Jalisco/Colima y otras Unidades Operativas.
 
@@ -37,7 +37,7 @@ flowchart LR
 
 ---
 
-## Fase 2 — Esquema Satélite, Conciliación de Cajas (5,000 Hojas) y PDF Oficial APB 2026 *(Semanas 2–3)*
+## Fase 2 — Esquema Satélite, Conciliación de Cajas (5,000 Hojas) y PDF Oficial APB 2026 *(COMPLETADA EN RAMA — 18 dic 2026)*
 
 **Objetivo:** Controlar la entrega de **1 caja por almacén/equipo**, detectar automáticamente si el consumo **cuadra** contra el contador real SNMP y automatizar el PDF oficial APB 2026 + despacho a Mesa de Servicio y consolidado SIT.
 
@@ -56,7 +56,7 @@ flowchart LR
 
 ---
 
-## Fase 3 — `KyoceraAccountingModule` y Piloto de Job Accounting por `expediente` *(Semanas 4–5)*
+## Fase 3 — `KyoceraAccountingModule` y Piloto de Job Accounting por `expediente` *(MÓDULO Y GUÍA COMPLETADOS — PILOTO EN SITIO LISTO)*
 
 **Objetivo:** Portar a NestJS la comunicación segura hacia Kyocera Command Center RX y desplegar trazabilidad por `expediente` respetando el límite de 100 cuentas locales por equipo.
 
@@ -70,7 +70,7 @@ flowchart LR
 
 ---
 
-## Fase 4 — Motor de Auditoría Bisemanal por U.O. y Panel Web Nacional *(Semanas 6–7)*
+## Fase 4 — Motor de Auditoría Bisemanal por U.O. y Panel Web Nacional *(COMPLETADA EN RAMA — 18 dic 2026)*
 
 **Objetivo:** Cerrar el ciclo de control interno con alertas bisemanales enviadas al/los informáticos de cada Unidad Operativa y visibilidad unificada en el frontend Next.js.
 
