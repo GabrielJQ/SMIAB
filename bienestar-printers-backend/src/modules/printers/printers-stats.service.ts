@@ -30,6 +30,37 @@ export class PrintersStatsService {
     private readonly alertRepository: Repository<Alert>,
   ) {}
 
+  private static buildResetSafeDeltaSql(printerAlias: string, statAlias: string): string {
+    return `CASE WHEN ${statAlias}.print_total_reading IS NULL THEN 0 WHEN ${printerAlias}.total_pages_printed::bigint < ${statAlias}.print_total_reading::bigint THEN ${printerAlias}.total_pages_printed::bigint ELSE (${printerAlias}.total_pages_printed::bigint - ${statAlias}.print_total_reading::bigint) END`;
+  }
+
+  private computeResetSafeDeltas(
+    printer: Pick<Printer, 'totalPagesPrinted' | 'printOnlyPages' | 'copyPages'>,
+    lastClosure: Pick<PrinterMonthlyStat, 'printTotalReading'>,
+  ): { totalDelta: number; printDelta: number; copyDelta: number } {
+    const currentTotal = Number(printer.totalPagesPrinted || 0);
+    const lastTotal = Number(lastClosure.printTotalReading || 0);
+    if (!Number.isFinite(currentTotal) || currentTotal <= 0) {
+      return { totalDelta: 0, printDelta: 0, copyDelta: 0 };
+    }
+
+    if (lastTotal > 0 && currentTotal < lastTotal) {
+      const currentPrint = Math.max(Number(printer.printOnlyPages || 0), 0);
+      const currentCopy = Math.max(Number(printer.copyPages || 0), 0);
+      if (currentPrint > 0 || currentCopy > 0) {
+        return {
+          totalDelta: currentTotal,
+          printDelta: currentPrint,
+          copyDelta: currentCopy,
+        };
+      }
+      return { totalDelta: currentTotal, printDelta: currentTotal, copyDelta: 0 };
+    }
+
+    const totalDelta = Math.max(currentTotal - lastTotal, 0);
+    return { totalDelta, printDelta: totalDelta, copyDelta: 0 };
+  }
+
   async getPrinterHistory(
     printerId: string,
     userAreaId: string,
@@ -57,11 +88,11 @@ export class PrintersStatsService {
             });
 
             if (lastClosure) {
-                const delta = Number(printer.totalPagesPrinted) - Number(lastClosure.printTotalReading || 0);
-                if (delta > 0) {
+                const { totalDelta, printDelta, copyDelta } = this.computeResetSafeDeltas(printer, lastClosure);
+                if (totalDelta > 0) {
                     rows.push({
                         year: currentYear, month: currentMonth,
-                        printTotalDelta: delta.toString(), printOnlyDelta: delta.toString(), copyDelta: '0'
+                        printTotalDelta: totalDelta.toString(), printOnlyDelta: printDelta.toString(), copyDelta: copyDelta.toString()
                     } as any);
                 }
             }
@@ -111,11 +142,11 @@ export class PrintersStatsService {
                 where: { assetId: printerId, year: prevY, month: prevM }
             });
             if (lastClosure) {
-                const delta = Number(printer.totalPagesPrinted) - Number(lastClosure.printTotalReading || 0);
-                if (delta > 0) {
+                const { totalDelta, printDelta, copyDelta } = this.computeResetSafeDeltas(printer, lastClosure);
+                if (totalDelta > 0) {
                     formattedData.push({
                         year: currentYear, month: currentMonth,
-                        totalImpressions: delta, printOnly: delta, copies: 0, tonerChanges: 0,
+                        totalImpressions: totalDelta, printOnly: printDelta, copies: copyDelta, tonerChanges: 0,
                     });
                 }
             }
@@ -144,13 +175,14 @@ export class PrintersStatsService {
     if (year === currentYear && month >= currentMonth && !rows.some(r => r.month === currentMonth)) {
         let prevM = currentMonth - 1, prevY = currentYear;
         if (prevM === 0) { prevM = 12; prevY = currentYear - 1; }
+        const deltaExpr = PrintersStatsService.buildResetSafeDeltaSql('p', 's');
         const dynamicSum = await this.printerRepository.createQueryBuilder('p')
             .innerJoin('p.asset', 'asset')
             .leftJoin('p.monthlyStats', 's', 's.year = :prevY AND s.month = :prevM', { prevY, prevM })
-            .select('SUM(CASE WHEN s.print_total_reading IS NULL THEN 0 ELSE (p.total_pages_printed::bigint - s.print_total_reading::bigint) END)', 'total')
+            .select(`SUM(${deltaExpr})`, 'total')
             .where('p.unit_id = :unitId', { unitId: userUnitId })
             .andWhere("UPPER(COALESCE(asset.estado, '')) <> 'BAJA'")
-            .andWhere('CASE WHEN s.print_total_reading IS NULL THEN 0 ELSE (p.total_pages_printed::bigint - s.print_total_reading::bigint) END > 10')
+            .andWhere(`${deltaExpr} > 10`)
             .getRawOne();
 
         const totalValue = Number(dynamicSum?.total || 0);
@@ -195,14 +227,15 @@ export class PrintersStatsService {
     const today = new Date();
     if (rawData.length === 0 && year === today.getFullYear() && month === (today.getMonth() + 1)) {
         let prevM = month - 1, prevY = year; if (prevM === 0) { prevM = 12; prevY = year - 1; }
+        const deltaExpr = PrintersStatsService.buildResetSafeDeltaSql('printer', 'prevstats');
         const dynamicData = await this.printerRepository.createQueryBuilder('printer')
           .innerJoin('printer.asset', 'asset')
           .leftJoin('printer.monthlyStats', 'prevstats', 'prevstats.year = :prevY AND prevstats.month = :prevM', { prevY, prevM })
           .select('printer.assetId', 'printerId').addSelect('printer.namePrinter', 'name')
-          .addSelect('CAST(CASE WHEN prevstats.print_total_reading IS NULL THEN 0 ELSE printer.total_pages_printed::bigint - prevstats.print_total_reading::bigint END AS INTEGER)', 'totalImpressions')
+          .addSelect(`CAST(${deltaExpr} AS INTEGER)`, 'totalImpressions')
           .where('printer.unitId = :unitId', { unitId: userUnitId })
           .andWhere("UPPER(COALESCE(asset.estado, '')) <> 'BAJA'")
-          .orderBy('CAST(CASE WHEN prevstats.print_total_reading IS NULL THEN 0 ELSE printer.total_pages_printed::bigint - prevstats.print_total_reading::bigint END AS INTEGER)', 'DESC')
+          .orderBy(`CAST(${deltaExpr} AS INTEGER)`, 'DESC')
           .limit(10).getRawMany();
 
         return dynamicData.map(row => ({ printerId: row.printerId, name: row.name, totalImpressions: Number(row.totalImpressions || 0) }));
@@ -218,18 +251,19 @@ export class PrintersStatsService {
     const monthNames = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
     const periodLabel = `${monthNames[displayMonth - 1]} ${targetYear}`;
 
+    const deltaExpr = PrintersStatsService.buildResetSafeDeltaSql('printer', 'prevstats');
     const rawData = await this.printerRepository.createQueryBuilder('printer')
       .innerJoin('printer.asset', 'asset')
       .leftJoin('printer.monthlyStats', 'prevstats', 'prevstats.year = :prevY AND prevstats.month = :prevM', { prevY, prevM })
       .leftJoin('printer.tonerChanges', 'tonerchanges', 'EXTRACT(YEAR FROM tonerchanges.changed_at) = :targetYear AND EXTRACT(MONTH FROM tonerchanges.changed_at) = :displayMonth', { targetYear, displayMonth })
       .select('printer.assetId', 'printerId').addSelect('printer.namePrinter', 'name').addSelect('printer.printerStatus', 'status')
-      .addSelect('CAST(SUM(CASE WHEN prevstats.print_total_reading IS NULL THEN 0 ELSE (printer.total_pages_printed::bigint - prevstats.print_total_reading::bigint) END) AS INTEGER)', 'impressions')
+      .addSelect(`CAST(SUM(${deltaExpr}) AS INTEGER)`, 'impressions')
       .addSelect('CAST(COUNT(tonerchanges.id) AS INTEGER)', 'tonerChanges')
       .where('printer.unitId = :unitId', { unitId: userUnitId })
       .andWhere("UPPER(COALESCE(asset.estado, '')) <> 'BAJA'")
-      .andWhere('CASE WHEN prevstats.print_total_reading IS NULL THEN 0 ELSE (printer.total_pages_printed::bigint - prevstats.print_total_reading::bigint) END > 10')
+      .andWhere(`${deltaExpr} > 10`)
       .groupBy('printer.assetId').addGroupBy('printer.namePrinter').addGroupBy('printer.printerStatus')
-      .orderBy('CAST(SUM(CASE WHEN prevstats.print_total_reading IS NULL THEN 0 ELSE (printer.total_pages_printed::bigint - prevstats.print_total_reading::bigint) END) AS INTEGER)', 'DESC')
+      .orderBy(`CAST(SUM(${deltaExpr}) AS INTEGER)`, 'DESC')
       .limit(5).getRawMany();
 
     return { periodLabel, data: rawData.map((row) => ({ printerId: row.printerId, name: row.name, status: row.status, impressions: Number(row.impressions || 0), tonerChanges: Number(row.tonerChanges || 0) })) };

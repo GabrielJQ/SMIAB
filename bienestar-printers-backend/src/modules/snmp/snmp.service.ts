@@ -736,24 +736,45 @@ export class SnmpService implements OnModuleInit {
         lastCopy = currentCopy;
       }
 
-      let printTotalDelta = currentTotal - lastTotal;
-      let printOnlyDelta = currentPrint - lastPrint;
-      let copyDelta = currentCopy - lastCopy;
+      let printTotalDelta: number;
+      let printOnlyDelta: number;
+      let copyDelta: number;
 
-      if (lastTotal > 0 && lastPrint === 0 && lastCopy === 0) {
-        if (currentTotal > 0) {
-          const ratioP = currentPrint / currentTotal;
-          printOnlyDelta = Math.floor(printTotalDelta * ratioP);
-          copyDelta = printTotalDelta - printOnlyDelta;
+      if (lastTotal > 0 && currentTotal < lastTotal) {
+        // Reemplazo de hardware o reinicio de contador en el mismo asset_id:
+        // conservamos el consumo acumulado del equipo nuevo en lugar de truncar a 0.
+        printTotalDelta = currentTotal;
+        if (currentPrint > 0 || currentCopy > 0) {
+          printOnlyDelta = Math.max(currentPrint, 0);
+          copyDelta = Math.max(currentCopy, 0);
         } else {
-          printOnlyDelta = printTotalDelta;
+          printOnlyDelta = currentTotal;
           copyDelta = 0;
         }
-      }
+        this.logger.warn(
+          `Reinicio de contador / reemplazo detectado para asset ${printer.assetId}: ` +
+            `lectura previa=${lastTotal}, actual=${currentTotal}. Registrando delta post-reemplazo=${printTotalDelta}.`,
+        );
+      } else {
+        printTotalDelta = currentTotal - lastTotal;
+        printOnlyDelta = currentPrint - lastPrint;
+        copyDelta = currentCopy - lastCopy;
 
-      if (printTotalDelta < 0) printTotalDelta = 0;
-      if (printOnlyDelta < 0) printOnlyDelta = 0;
-      if (copyDelta < 0) copyDelta = 0;
+        if (lastTotal > 0 && lastPrint === 0 && lastCopy === 0) {
+          if (currentTotal > 0) {
+            const ratioP = currentPrint / currentTotal;
+            printOnlyDelta = Math.floor(printTotalDelta * ratioP);
+            copyDelta = printTotalDelta - printOnlyDelta;
+          } else {
+            printOnlyDelta = printTotalDelta;
+            copyDelta = 0;
+          }
+        }
+
+        if (printTotalDelta < 0) printTotalDelta = 0;
+        if (printOnlyDelta < 0) printOnlyDelta = 0;
+        if (copyDelta < 0) copyDelta = 0;
+      }
 
       const stat = existingStat || this.printerMonthlyStatRepository.create({
         assetId: printer.assetId,
