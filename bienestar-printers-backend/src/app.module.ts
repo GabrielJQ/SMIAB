@@ -12,6 +12,7 @@ import { TonersModule } from './modules/toners/toners.module';
 import { SnmpModule } from './modules/snmp/snmp.module';
 import { MailerModule } from '@nestjs-modules/mailer';
 import { ReportsModule } from './modules/reports/reports.module';
+import { PaperControlModule } from './modules/paper-control/paper-control.module';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 
 @Module({
@@ -55,6 +56,7 @@ import { EventEmitterModule } from '@nestjs/event-emitter';
       }),
     }),
     ReportsModule,
+    PaperControlModule,
   ],
   controllers: [AppController],
   providers: [AppService],

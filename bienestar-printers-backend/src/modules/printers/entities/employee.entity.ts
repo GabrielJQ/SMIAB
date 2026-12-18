@@ -33,6 +33,12 @@ export class Employee {
   @Column({ nullable: true })
   extension: string;
 
+  @Column({ nullable: true })
+  expediente: string | null;
+
+  @Column({ nullable: true })
+  status: string | null;
+
   @Column({ name: 'department_id', type: 'bigint', nullable: true })
   departmentId: string;
 

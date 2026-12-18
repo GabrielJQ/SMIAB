@@ -464,6 +464,11 @@ export class SnmpService implements OnModuleInit {
 
     await this.printerRepository.save(printer);
     await this.telemetryProcessor.processTonerTelemetry(printer.assetId, randomToner);
+    this.eventEmitter.emit('snmp.printer.updated', {
+      assetId: printer.assetId,
+      totalPagesPrinted: newPages,
+      deviceSerial: printer.asset?.serie ?? null,
+    });
     
     this.logger.debug(`Simulated read for printer ${printer.assetId} successful (Level: ${randomToner}%).`);
     return randomStatus === 'online';
@@ -550,6 +555,11 @@ export class SnmpService implements OnModuleInit {
           printer.lastReadAt = new Date();
           printer.updatedAt = new Date();
           await this.printerRepository.save(printer);
+          this.eventEmitter.emit('snmp.printer.updated', {
+            assetId: printer.assetId,
+            totalPagesPrinted: totalPages,
+            deviceSerial: printer.asset?.serie ?? null,
+          });
 
           this.logger.log(
             `Lectura SNMP exitosa para ${printer.assetId} (${ip}) [${driver.getBrand()}]: ` +
