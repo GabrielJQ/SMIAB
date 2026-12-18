@@ -290,3 +290,33 @@ Ver logs de Laravel:
 tail -f /opt/lampp/htdocs/sai/storage/logs/laravel.log | grep -i supabase
 ```
 Si aparece `cURL error 77`, el certificado SSL de PHP no está configurado. Ver `docs/AJUSTES_HTTPS.md`.
+
+### API no escucha en `:3000` / web sin datos
+Síntoma: `pm2` muestra `smiab-api` online o en reinicio, pero `curl http://127.0.0.1:3000/api` falla (conexión rechazada) y el front no carga impresoras.
+
+Causa frecuente (dic 2026): TypeORM no inicializa por columnas con `string | null` sin `type` explícito, p. ej.:
+
+```text
+DataTypeNotSupportedError: Data type "Object" in "Employee.expediente"
+```
+
+Mitigación ya en `main` (`933ebd3`): `expediente` y `status` con `@Column({ type: 'varchar', nullable: true })`.
+
+Diagnóstico:
+
+```bash
+pm2 logs smiab-api --lines 80
+# Debe verse "Nest application successfully started" y listening en 3000
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3000/api
+```
+
+Tras `git pull` + `npm run build` + `pm2 restart smiab-api`, el código HTTP debe ser `200`.
+
+### Proceso `smiab-web` not found
+El frontend se llama **`smiab-front`**, no `smiab-web`.
+
+```bash
+pm2 restart smiab-front
+# o
+pm2 start /var/www/smiab/bienestar-printers-frontend/ecosystem.config.js
+```

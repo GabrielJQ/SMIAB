@@ -1,51 +1,91 @@
-# Frontend Documentation: SMIAB (Next.js)
+# Frontend SMIAB — Next.js 16
 
-El frontend de SMIAB es una aplicación reactiva construida con **Next.js 15/16** y **React 19**, enfocada en la visualización de datos de telemetría.
+Aplicación App Router con `basePath: '/smiab'`, pensada para abrirse **desde SAI** (mismo origen o CORS + cookies).
 
-## 📁 Estructura de Carpetas
+---
 
-La arquitectura del frontend sigue un patrón modular:
+## 1. Estructura
 
 ```text
 src/
-├── app/             # Rutas y layouts (Next.js App Router)
-├── components/      # Componentes UI reutilizables
-│   ├── charts/      # Gráficos con Recharts
-│   └── ui/          # Componentes básicos (clases utilitarias Tailwind)
-├── hooks/           # Custom hooks para lógica de negocio
-├── services/        # Capa de API (Axios + TanStack Query)
-└── store/           # Gestión de estado global con Zustand
+├── app/                  # Rutas (dashboard, printers, toner, statistics, paper-control, audit)
+├── components/
+│   ├── layout/           # Navbar, MainLayout (identidad + selector U.O.)
+│   ├── paper-control/    # PaperControlDashboard
+│   ├── audit/            # AuditDashboard
+│   ├── charts/ / ui/
+├── services/
+│   ├── api.ts            # Axios + bridge de token SAI + X-Unit-Id
+│   ├── paperControlService.ts
+│   ├── auditService.ts
+├── store/useDashboardStore.ts   # unitName, authorizedUnits, selectedUnitId
+└── hooks/
 ```
 
 ---
 
-## ⚡ Estado y Caché (React Query)
+## 2. Autenticación (bridge SAI)
 
-Para garantizar una experiencia de usuario fluida y evitar peticiones excesivas al servidor, SMIAB utiliza **TanStack Query (React Query)**:
+Archivo: `src/services/api.ts`
 
--   **Stale Time & Caching:** Los datos de las impresoras (que no cambian cada segundo) se configuran con un `staleTime` de 5 minutos.
--   **Invalidación Proactiva:** Al realizar una sincronización manual (`sync`), se invalidan automáticamente las queries relacionadas para forzar la recarga de datos frescos.
+1. `sessionStorage.smiab_token`
+2. Si falta → `GET {NEXT_PUBLIC_SAI_URL}/smiab/get-token` con `withCredentials: true`
+3. Todas las llamadas Nest llevan `Authorization: Bearer …`
+4. Si hay unidad seleccionada distinta de `all` → `X-Unit-Id`
+5. Ante `401` → `POST …/smiab/refresh-token` y reintento; si falla → `window.location` al login SAI
 
-```javascript
-// Ejemplo de uso proactivo
-const { data, isLoading } = useQuery({
-  queryKey: ['printers', unitId],
-  queryFn: () => getPrintersByUnit(unitId),
-  staleTime: 1000 * 60 * 5, // 5 minutos de caché
-});
+`MainLayout` llama `GET /auth/me` para cargar `authorizedUnits` y el nombre de unidad.
+
+Detalle: [AUTH_SAI_ROLES.md](./AUTH_SAI_ROLES.md).
+
+---
+
+## 3. Selector de Unidad Operativa
+
+En `Navbar`:
+
+- **1 unidad** (caso Oaxaca típico): solo muestra el nombre; no hay `<select>`.
+- **2+ unidades** o consolidado `super_admin`: selector *Todas mis unidades* / cada U.O.; al cambiar invalida React Query y persiste en `sessionStorage` (`smiab_selected_unit_id`).
+
+---
+
+## 4. Rutas de aplicación
+
+| Path (bajo `/smiab`) | Contenido |
+|----------------------|-----------|
+| `/dashboard` | KPIs |
+| `/printers` | Flota y detalle |
+| `/toner` | Tóner |
+| `/statistics` | Impresión / stats |
+| `/paper-control` | Semáforo de cajas, remesas, APB/SIT |
+| `/audit` | Alertas AUD-01..07 y consumo por expediente |
+
+---
+
+## 5. Datos y caché
+
+- **TanStack Query** para listados; invalidación al cambiar unidad o tras sync manual.
+- **Zustand** (`useDashboardStore`) para identidad de unidad.
+
+---
+
+## 6. Variables de entorno (`.env.local`)
+
+```bash
+NEXT_PUBLIC_API_URL=http://10.101.21.24/smiab/api
+NEXT_PUBLIC_SAI_URL=http://10.101.21.24/sai
 ```
 
----
-
-## 🎨 Componentes Clave y Visualización
-
-### Programación Defensiva (UI)
-Para evitar saturar el backend con peticiones inválidas o innecesarias, el sistema implementa bloqueos a nivel de interfaz:
--   **Validación de Estado:** El botón "Solicitar Consumibles" se deshabilita automáticamente si la impresora tiene un estado `Offline`.
--   **Umbral de Consumo:** El botón se bloquea si el nivel de tóner es adecuado (`> 30%`), previniendo "peticiones basura" de insumos que aún tienen vida útil considerable.
--   **Feedback Inmediato:** Se utilizan estados de carga (`loading states`) y notificaciones `toast` para informar al usuario sobre el éxito o fallo de la petición sin interrumpir el flujo visual.
+En local: `http://127.0.0.1:3000` y `http://127.0.0.1:8000` (o el puerto de Laravel).
 
 ---
 
-> [!TIP]
-> Para el diseño visual, se utiliza **Tailwind CSS 4**, lo que permite una personalización total sin la carga de archivos CSS tradicionales, manteniendo la consistencia institucional.
+## 7. Build / PM2
+
+```bash
+cd /var/www/smiab/bienestar-printers-frontend
+npm run build
+pm2 restart smiab-front
+```
+
+Proceso: **`smiab-front`** (ecosystem en el mismo directorio). Puerto **3001**.

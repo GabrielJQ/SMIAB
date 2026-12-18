@@ -8,10 +8,16 @@
 
 | Sistema / Capa | Responsabilidad | Autoridad sobre... |
 |----------------|-----------------|--------------------|
-| **SAI (Laravel)** | Gestión de inventario físico, altas/bajas de activos, resguardantes, departamentos, empleados y técnicos de unidad. | **Datos Maestros (SSOT)** |
+| **SAI (Laravel)** | Gestión de inventario físico, altas/bajas de activos, resguardantes, departamentos, empleados y técnicos de unidad. Emite/renueva JWT Supabase para el bridge SMIAB. | **Datos Maestros (SSOT) + sesión** |
 | **SMIAB Backend (NestJS 11)** | Barrido SNMP segmentado por U.O., cierre mensual, conciliación de cajas de papel, extracción CCRX de Job Accounting, motor de auditoría bisemanal, render PDF (Puppeteer) y despacho de correos (Nodemailer). | **Telemetría, Control de Papel y Auditoría** |
 | **SMIAB Frontend (Next.js 16)** | Tablero multi-unidad por perfil, inventario de cajas/entregas, descarga/envío de formatos PDF APB 2026 y bandeja de alertas de auditoría. | **Visualización y Operación** |
 | **Supabase `sai` (Postgres 17)** | Persistencia compartida nacional: tablas Core SAI + tablas de telemetría SMIAB + tablas satélite `print_control_*`. | **Persistencia Unificada** |
+
+### 1.1 Identidad y autorización (resumen)
+
+SMIAB no tiene login propio: el usuario entra por SAI; el front pide el access token a Laravel (`/smiab/get-token`) y Nest valida con `SupabaseAuthGuard` + (opcional) `RolesGuard`. El alcance de datos es `users.unit_id ∪ unit_technicians` (o todas las unidades si `super_admin`). El alcance de **barrido SNMP** lo fija `SNMP_UNIT_IDS` en el `.env` del servidor.
+
+Detalle completo: **[AUTH_SAI_ROLES.md](./AUTH_SAI_ROLES.md)**. Panorama del monorepo: **[OVERVIEW.md](./OVERVIEW.md)**.
 
 ---
 

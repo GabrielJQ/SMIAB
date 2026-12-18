@@ -1,13 +1,17 @@
 # Roadmap Nacional — Evolución de SMIAB
 
-**Estrategia de entrega:** Evolución incremental sobre la rama `feat/national-paper-control-and-audit` (con punto de retroceso etiquetado `backup/pre-nacional-paper-control-2026-12-18` sobre `main`), garantizando **cero interrupciones en Oaxaca** y entregando valor verificable en cada fase.
+**Estado dic 2026:** Fases 0–4 integradas en `main` vía PR #1 (`Merge … feat/national-paper-control-and-audit`).  
+**Rollback:** tag `backup/pre-nacional-paper-control-2026-12-18` → `2a0ba17`.  
+**Hotfix arranque:** `933ebd3` (TypeORM `Employee.expediente` / `status` como `varchar`).
+
+Pendiente operativo (no bloquea código): habilitar `*_DRY_RUN=false` cuando se autorice correo/CCRX real; declarar `SNMP_UNIT_IDS` por servidor; piloto Job Accounting en sitio.
 
 ```mermaid
 flowchart LR
-    F0["Fase 0: SAI + Rama + Docs (COMPLETADA)"] --> F1["Fase 1: Blindaje Multi-Unidad Nacional"]
-    F1 --> F2["Fase 2: Control de Cajas de Papel + PDF APB 2026"]
-    F2 --> F3["Fase 3: Kyocera Job Accounting (Expediente)"]
-    F3 --> F4["Fase 4: Auditoria Bisemanal por U.O. + UI"]
+    F0["Fase 0: Docs + SAI (DONE)"] --> F1["Fase 1: Blindaje multi-unidad (DONE)"]
+    F1 --> F2["Fase 2: Papel + PDF APB (DONE en main)"]
+    F2 --> F3["Fase 3: Job Accounting (DONE en main / piloto sitio)"]
+    F3 --> F4["Fase 4: Auditoría + UI (DONE en main)"]
 ```
 
 ---
@@ -37,7 +41,7 @@ flowchart LR
 
 ---
 
-## Fase 2 — Esquema Satélite, Conciliación de Cajas (5,000 Hojas) y PDF Oficial APB 2026 *(COMPLETADA EN RAMA — 18 dic 2026)*
+## Fase 2 — Esquema Satélite, Conciliación de Cajas (5,000 Hojas) y PDF Oficial APB 2026 *(COMPLETADA EN `main` — 18 dic 2026)*
 
 **Objetivo:** Controlar la entrega de **1 caja por almacén/equipo**, detectar automáticamente si el consumo **cuadra** contra el contador real SNMP y automatizar el PDF oficial APB 2026 + despacho a Mesa de Servicio y consolidado SIT.
 
@@ -56,7 +60,7 @@ flowchart LR
 
 ---
 
-## Fase 3 — `KyoceraAccountingModule` y Piloto de Job Accounting por `expediente` *(MÓDULO Y GUÍA COMPLETADOS — PILOTO EN SITIO LISTO)*
+## Fase 3 — `KyoceraAccountingModule` y Piloto de Job Accounting por `expediente` *(CÓDIGO EN `main` — PILOTO EN SITIO PENDIENTE DE ACTIVACIÓN)*
 
 **Objetivo:** Portar a NestJS la comunicación segura hacia Kyocera Command Center RX y desplegar trazabilidad por `expediente` respetando el límite de 100 cuentas locales por equipo.
 
@@ -70,7 +74,7 @@ flowchart LR
 
 ---
 
-## Fase 4 — Motor de Auditoría Bisemanal por U.O. y Panel Web Nacional *(COMPLETADA EN RAMA — 18 dic 2026)*
+## Fase 4 — Motor de Auditoría Bisemanal por U.O. y Panel Web Nacional *(COMPLETADA EN `main` — 18 dic 2026)*
 
 **Objetivo:** Cerrar el ciclo de control interno con alertas bisemanales enviadas al/los informáticos de cada Unidad Operativa y visibilidad unificada en el frontend Next.js.
 

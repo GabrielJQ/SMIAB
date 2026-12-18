@@ -573,11 +573,16 @@ Configuración: `SNMP_MODE=production` en `.env`
 
 ## 13. Variables de Entorno
 
-| Variable | Descripción | Valores |
+| Variable | Descripción | Valores / default |
 |---|---|---|
-| `SNMP_MODE` | Modo de operación | `simulation` (default) / `production` |
+| `SNMP_MODE` | Modo de operación | `simulation` / `production` |
+| `SNMP_TIMEOUT_MS` | Timeout por consulta | `5000` |
+| `SNMP_RETRIES` | Reintentos | `1` |
+| `SNMP_COMMUNITY` | Comunidad SNMPv2c | `public` (si no se define) |
+| `SNMP_UNIT_IDS` | Unidades que esta instancia puede barrer | ej. `1` (Oaxaca), `4,6` (Occidente). **Vacío/omitido = todas las U.O. en BD** (legado; en producción declarar explícito) |
+| `SNMP_ALLOW_ASSET_OVERWRITE` | Permite sobrescribir `assets.marca/modelo/serie` desde SNMP | `false` por defecto; discrepancias → alerta `ASSET_MISMATCH` |
 
-**Importante:** En modo `production`, el servidor debe tener acceso de red a las impresoras (puerto UDP 161).
+**Importante:** En modo `production`, el servidor debe tener acceso de red a las impresoras (puerto UDP 161). El filtro de unidad de barrido (`SNMP_UNIT_IDS`) es independiente de las unidades autorizadas del usuario en la API (ver [AUTH_SAI_ROLES.md](./AUTH_SAI_ROLES.md)).
 
 ---
 

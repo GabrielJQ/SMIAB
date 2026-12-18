@@ -1,6 +1,22 @@
 # API Reference: SMIAB Backend (NestJS)
 
-Esta API sigue el estándar OpenAPI/Swagger para facilitar la integración y pruebas de endpoints.
+OpenAPI/Swagger en runtime: `GET /api` (puerto 3000; vía Apache `/smiab/api/...`).
+
+## Autenticación y alcance
+
+| Mecanismo | Detalle |
+|-----------|---------|
+| Auth | `Authorization: Bearer <JWT Supabase>` emitido/refrescado vía SAI (`/smiab/get-token`, `/smiab/refresh-token`) |
+| Guard | `SupabaseAuthGuard` (valida JWT + usuario en `public.users`) |
+| Roles | `RolesGuard` + `@Roles('super_admin'\|'admin'\|'collaborator'\|'visitor')` cuando el endpoint lo declara |
+| Unidad | Query `?unitId=` o cabecera `X-Unit-Id` (opcional). Validado contra `users.unit_id ∪ unit_technicians`. Sin valor / `all` → consolidado de unidades autorizadas |
+| Identidad | `GET /auth/me` — perfil + `unitIds` / `authorizedUnits` |
+
+Documentación completa de guards y puente SAI: [AUTH_SAI_ROLES.md](./AUTH_SAI_ROLES.md).
+
+Sin Bearer → `401`. Unidad no autorizada → `403`.
+
+---
 
 ## 📠 Endpoints Principales
 

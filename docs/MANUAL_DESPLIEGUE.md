@@ -1,126 +1,161 @@
-# 📘 Manual de Despliegue: SMIAB (Sistema de Monitoreo de Impresoras)
+# Manual de Despliegue — SMIAB (servidor Linux + LAMPP)
 
-Este documento es la *Guía Maestra* para instalar, configurar y mantener el sistema SMIAB en un servidor Linux con LAMPP (XAMPP), asegurando la correcta comunicación con el sistema *SAI*.
+Guía para instalar y mantener SMIAB junto a **SAI** en el mismo host (producción Oaxaca: `10.101.21.24`).
+
+Rutas típicas:
+
+| Pieza | Path |
+|-------|------|
+| SMIAB monorepo | `/var/www/smiab` |
+| SAI Laravel | `/opt/lampp/htdocs/sai` |
+| Backend dist | `/var/www/smiab/bienestar-printers-backend/dist` |
+| Front `.next` | `/var/www/smiab/bienestar-printers-frontend/.next` |
 
 ---
 
-## 🏗️ 1. Preparación del Servidor (Dependencias)
+## 1. Dependencias del servidor
 
-LAMPP por sí solo no puede ejecutar SMIAB. Necesitamos instalar el motor de ejecución (Node.js) y el gestor de procesos (PM2).
-
-bash
-# A. Actualizar repositorios
+```bash
 sudo apt-get update
-
-# B. Instalar Node.js (v20 LTS sugerida)
+# Node.js 20 LTS
 curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
 sudo apt-get install -y nodejs
-
-# C. Instalar PM2 para que el sistema nunca se apague
 sudo npm install -g pm2
+# Dependencias Chromium/Puppeteer según docs de Puppeteer en Linux
+```
 
-
----
-
-## 📠 2. Configuración del Backend (NestJS)
-
-El backend es el "cerebro" que lee SNMP y se conecta a la base de datos de SAI.
-
-1.  *Directorio*: .../bienestar-printers-backend
-2.  *Archivo .env*: Crear o editar con los siguientes valores:
-    bash
-    SUPABASE_URL=xxxxxxxxxxxxxxxx
-    DATABASE_URL=xxxxxxxxxxxxxxxx
-    SNMP_MODE=production
-    # Credenciales SMTP para notificaciones
-    SMTP_HOST=smtp.gmail.com
-    SMTP_PORT=587
-    SMTP_USER=xxxxxxxxxxxxxxxx
-    SMTP_PASS=xxxxxxxxxxxxxxxx
-    
-3.  *Instalación y Compilación*:
-    bash
-    npm install
-    npm run build
-    
-4.  *Arranque Perpetuo*:
-    bash
-    pm2 start dist/main.js --name "smiab-api"
-    
+LAMPP/Apache ya sirve SAI; SMIAB se expone por **proxy inverso** a Node.
 
 ---
 
-## 🖥️ 3. Configuración del Frontend (Next.js)
+## 2. Backend NestJS
 
-La interfaz visual que los usuarios verán en el navegador.
+```bash
+cd /var/www/smiab/bienestar-printers-backend
+cp .env.example .env   # solo si no existe; no sobrescribir producción
+npm install
+npm run build
+pm2 start ecosystem.config.js   # nombre: smiab-api, puerto 3000
+pm2 save
+```
 
-1.  *Directorio*: .../bienestar-printers-frontend
-2.  *Archivo .env.local*: Asegurar que apunte a la IP del servidor:
-    bash
-    NEXT_PUBLIC_API_URL=http://10.101.21.24/smiab/api
-    NEXT_PUBLIC_SAI_URL=http://10.101.21.24/sai
-    
-3.  *Archivo next.config.ts*: (Ya configurado internamente para /smiab).
-4.  *Instalación y Compilación*:
-    bash
-    npm install
-    npm run build
-    
-5.  *Arranque Perpetuo (Puerto 3001)*:
-    bash
-    pm2 start npm --name "smiab-web" -- start -- -p 3001
-    
+### Variables mínimas / nacionales (`.env`)
 
----
+```bash
+SUPABASE_URL=...
+SUPABASE_SERVICE_ROLE_KEY=...
+DATABASE_URL=postgresql://...
 
-## 🚦 4. Configuración de Apache en LAMPP (Proxy Inverso)
+SNMP_MODE=production
+SNMP_UNIT_IDS=1                    # Oaxaca: solo U.O. 1 (recomendado)
+SNMP_ALLOW_ASSET_OVERWRITE=false
 
-Este es el paso vital para que el exterior pueda entrar a SMIAB vía IP sin usar puertos extraños.
+SMTP_HOST=...
+SMTP_PORT=587
+SMTP_USER=...
+SMTP_PASS=...
+SMTP_FROM=...
 
-### Paso A: Habilitar Módulos
-Editar /opt/lampp/etc/httpd.conf y descomentar (quitar el #) estas líneas:
-apache
-LoadModule proxy_module modules/mod_proxy.so
-LoadModule proxy_http_module modules/mod_proxy_http.so
+OFFICIAL_MAIL_DRY_RUN=true
+AUDIT_MAIL_DRY_RUN=true
+CCRX_DRY_RUN=true
+```
 
+Tras editar `.env`:
 
-### Paso B: Agregar Reglas de Reenvío
-Al final del mismo archivo, agregar este bloque:
-apache
-# --- CONFIGURACIÓN SMIAB: IP 10.101.21.24 ---
-
-# Reenvío para la Aplicación Visual
-ProxyPass /smiab http://localhost:3001/smiab
-ProxyPassReverse /smiab http://localhost:3001/smiab
-
-# Reenvío para la API (Datos)
-ProxyPass /smiab/api http://localhost:3000
-ProxyPassReverse /smiab/api http://localhost:3000
-
-
-### Paso C: Reiniciar Apache
-bash
-sudo /opt/lampp/lampp restart
-
+```bash
+pm2 restart smiab-api --update-env
+```
 
 ---
 
-## 🤝 5. Integración con SAI
+## 3. Frontend Next.js
 
-SMIAB y SAI están "conectados por el corazón" (la base de datos). 
+```bash
+cd /var/www/smiab/bienestar-printers-frontend
+# .env.local (no commitear)
+# NEXT_PUBLIC_API_URL=http://10.101.21.24/smiab/api
+# NEXT_PUBLIC_SAI_URL=http://10.101.21.24/sai
+npm install
+npm run build
+pm2 start ecosystem.config.js   # nombre: smiab-front, puerto 3001
+pm2 save
+```
 
-- *¿Cómo interactúan?*: SMIAB lee las tablas que alimenta SAI (Activos, Resguardantes, Áreas).
-- *Verificación*: Si das de alta una impresora en SAI, debe aparecer en SMIAB en cuestión de segundos.
-- *Seguridad*: Asegurarse de que el firewall de Linux permita tráfico saliente al puerto 6543 (Supabase) y tráfico SNMP (UDP 161) hacia las impresoras.
+`next.config.ts` ya define `basePath: '/smiab'`.
 
 ---
 
-## 🛠️ 6. Mantenimiento y Comandos Útiles
+## 4. Apache (proxy inverso)
 
-- *Ver estado del sistema*: pm2 status
-- *Ver logs en tiempo real*: pm2 logs
-- *Guardar configuración tras reinicio*: pm2 save
-- *Recargar backend tras cambios*: pm2 restart smiab-api
+Habilitar `proxy`, `proxy_http`, `headers` (y SSL si aplica). Ejemplo conceptual:
 
-> [!WARNING]
-> Nunca modifiques archivos directamente en la carpeta dist/ o .next/ del servidor; siempre haz los cambios en el código fuente, compila (npm run build) y luego reinicia PM2.
+```apache
+ProxyPass        /smiab/api/  http://127.0.0.1:3000/
+ProxyPassReverse /smiab/api/  http://127.0.0.1:3000/
+
+ProxyPass        /smiab/      http://127.0.0.1:3001/smiab/
+ProxyPassReverse /smiab/      http://127.0.0.1:3001/smiab/
+```
+
+Ajustar según el vhost real del servidor. Detalle HTTPS: [AJUSTES_HTTPS.md](./AJUSTES_HTTPS.md).
+
+---
+
+## 5. SAI (Laravel) — requisitos de integración
+
+En `/opt/lampp/htdocs/sai`:
+
+- Rutas `GET /smiab/get-token` y `POST /smiab/refresh-token` (middleware `smiab.token`).
+- `SMIAB_FRONTEND_URL` en `.env` apuntando al origen del front (sin path o según config AdminLTE).
+- CORS con paths `smiab/*` hacia el origen del front.
+
+Ver flujo completo: [AUTH_SAI_ROLES.md](./AUTH_SAI_ROLES.md).
+
+---
+
+## 6. Actualización de versión (después de `git pull`)
+
+```bash
+cd /var/www/smiab
+git pull origin main
+
+cd bienestar-printers-backend
+npm run build
+pm2 restart smiab-api --update-env
+
+cd ../bienestar-printers-frontend
+npm run build
+pm2 restart smiab-front
+```
+
+Verificación:
+
+```bash
+pm2 list
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3000/api
+```
+
+Código `200` en `/api` (Swagger) indica que Nest arrancó y TypeORM conectó.
+
+---
+
+## 7. Rollback
+
+```bash
+cd /var/www/smiab
+git checkout backup/pre-nacional-paper-control-2026-12-18
+cd bienestar-printers-backend && npm run build && pm2 restart smiab-api
+cd ../bienestar-printers-frontend && npm run build && pm2 restart smiab-front
+```
+
+---
+
+## 8. Nombres PM2 correctos
+
+| Correcto | Incorrecto |
+|----------|------------|
+| `smiab-api` | — |
+| `smiab-front` | `smiab-web` |
+
+Procedimientos extendidos: [REINICIO_PM2.md](./REINICIO_PM2.md).

@@ -2,6 +2,8 @@
 
 **Resumen:** Este documento define los principios no negociables, límites legales, garantías de estabilidad para producción y reglas de gobierno que rigen toda evolución de **SMIAB** a nivel nacional. Ningún cambio en código, base de datos o automatización puede contradecir estos principios sin una enmienda formal aprobada mediante ADR.
 
+Complementos: identidad/roles/SAI → [AUTH_SAI_ROLES.md](./AUTH_SAI_ROLES.md); panorama del monorepo → [OVERVIEW.md](./OVERVIEW.md).
+
 ---
 
 ## 1. Principios Fundamentales (No Negociables)
@@ -45,9 +47,9 @@
 ## 4. Gobernanza de Repositorio, Ramas y Cambios
 
 ### Estrategia de ramas en `GabrielJQ/SMIAB`
-- `main` es rama protegida de producción: **prohibido empujar cambios experimentales directo a `main`**.
-- Todo desarrollo se realiza en ramas nombradas por alcance (`feat/<alcance>`, `fix/<alcance>`, `docs/<alcance>`) a partir de `main`, con punto de retroceso etiquetado (`backup/pre-*`).
-- Cada cambio entra mediante **Pull Request revisable** (~400 líneas por slice cuando sea natural), pruebas automatizadas verdes (`npm test` backend + frontend) y verificación de compatibilidad con Oaxaca.
+- `main` es la rama de producción (dic 2026 incluye Fases 0–4 nacionales). Evitar pushes experimentales directos; preferir PR.
+- Desarrollo en ramas `feat|fix|docs/<alcance>` desde `main`, con tags de rollback (`backup/pre-*`) antes de cambios grandes.
+- Integración vía **Pull Request** con pruebas (`npm test` backend + frontend) y verificación de compatibilidad con Oaxaca.
 
 ### Política de ADRs y Niveles de Riesgo
 - Cualquier decisión que impacte esquema de `sai`, barrido SNMP, acceso multi-unidad, protocolo Kyocera CCRX, conciliación de papel o despacho de correos exige un **ADR en `docs/ADRs/`**.
