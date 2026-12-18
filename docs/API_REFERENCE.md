@@ -16,6 +16,10 @@ Documentación completa de guards y puente SAI: [AUTH_SAI_ROLES.md](./AUTH_SAI_R
 
 Sin Bearer → `401`. Unidad no autorizada → `403`.
 
+**Excepciones públicas:** `GET /health` no exige JWT. `GET /health/supabase` exige auth + roles `super_admin|admin`.
+
+**Nota de roles:** si un método no declara `@Roles(...)`, basta estar autenticado (cualquier rol con unidad). Ej.: muchos GET de impresoras/tóner/papel/audit; `TonersController` no usa `RolesGuard`. Matriz detallada: [AUTH_SAI_ROLES.md](./AUTH_SAI_ROLES.md).
+
 ---
 
 ## 📠 Endpoints Principales

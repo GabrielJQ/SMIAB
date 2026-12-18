@@ -184,7 +184,17 @@ Los módulos nacionales (`paper-control`, `official-docs`, `kyocera-accounting`,
 
 ---
 
-## 10. Archivos clave
+## 10. Notas adicionales (auditoría dic 2026)
+
+- **Resolución multi-unidad:** el vínculo a `unit_technicians` es `users.email` → `employees.email` → `unit_technicians.employee_id` (no hay FK directa `users → unit_technicians`).
+- **`createFromSupabase`:** existe en `UsersService` pero **no se usa** en el guard (política: solo usuarios ya registrados en SAI). No crear roles tipo `user` fuera del catálogo `super_admin|admin|collaborator|visitor`.
+- **Cookies del bridge:** en producción SAI y SMIAB comparten host (`10.101.21.24` con paths `/sai` y `/smiab`). `SESSION_SAME_SITE=lax` + `credentials` permiten `get-token`/`refresh-token`. Detalle SSL histórico: [AJUSTES_HTTPS.md](./AJUSTES_HTTPS.md).
+- **CORS Nest:** orígenes fijos en `main.ts` (no hay env para la lista). Incluir cualquier origin nuevo del navegador o fallarán preflight.
+- **Ruteo de correo de auditoría** (`unit_technicians` + `users.role=admin`) es independiente de la autorización HTTP de la API.
+
+---
+
+## 11. Archivos clave
 
 | Sistema | Ruta |
 |---------|------|

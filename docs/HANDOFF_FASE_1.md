@@ -1,19 +1,22 @@
-# Handoff Operativo — Inicio de Fase 1 (Blindaje Multi-Unidad Nacional en SMIAB)
+# Handoff Operativo — Fase 1 (Blindaje Multi-Unidad Nacional)
 
-**Propósito:** Permitir arrancar la **Fase 1** en una sesión nueva de forma inmediata, con contexto completo, rutas exactas de código, invariantes de seguridad para Oaxaca y cero ambigüedades.
+> **Estado histórico + cierre:** La Fase 1 (y Fases 2–4) ya están en `main` (PR #1, 18 dic 2026). Este documento se conserva como bitácora de traspaso.  
+> Servidor Linux: `/var/www/smiab` · SAI: `/opt/lampp/htdocs/sai`. Auth actual: [AUTH_SAI_ROLES.md](./AUTH_SAI_ROLES.md).
+
+**Propósito original:** Arrancar la Fase 1 con contexto, rutas de código e invariantes de Oaxaca.
 
 ---
 
-## 1. Estado Exacto al Cierre de Fase 0 (18 dic 2026)
+## 1. Estado al Cierre de Fase 0 → hoy en `main`
 
-| Componente | Estado verificado | Referencia exacta |
-|------------|-------------------|-------------------|
-| **Repositorio Git** | Rama `feat/national-paper-control-and-audit` publicada en `origin` (`GabrielJQ/SMIAB`). `main` (`2a0ba17`) **intacta** en producción Oaxaca. | Ruta local: `C:\Users\PC\Downloads\DESARROLLOS\automatizaciones_multifuncionales-impresoras\control_impresiones_kyocera\SMIAB` |
-| **Punto de retroceso** | Tag anotado creado y subido a `origin`: `backup/pre-nacional-paper-control-2026-12-18` (apunta a `2a0ba17`). | `git checkout backup/pre-nacional-paper-control-2026-12-18` |
-| **Identidad GitHub** | `gh auth status` activo como `legutierrezc1987` (`push: true` en `GabrielJQ/SMIAB`); git local configurado con `legutierrezc1987@gmail.com`. | Sin bloqueos de permisos |
-| **Supabase `sai`** | Proyecto `iabcqcjmdgvomkuhtmec` actualizado y verificado `PASS 5/5`: **17** `Kyocera ECOSYS MA4000wifx` activas en Occidente (`15` en `unit_id=4` Jalisco + `2` en `unit_id=6` Colima), bandejas `PF-1100` en `asset_assignments.observations`, `10.101.14.99` (`asset_id=810`) en `estado='BAJA'`, personal saneado. | Ver padrón en [ARQUITECTURA.md](./ARQUITECTURA.md) |
-| **Aclaración organizacional** | **Jalisco (`unit_id=4`) y Colima (`unit_id=6`) pertenecen administrativamente a Jalisco**, atendidas ambas por **Luis Enrique Gutiérrez Campos** (`employee_id=366`, `exp. 10785`, `lgutierrez@alimentacionbienestar.gob.mx`). | Alta pendiente de `(unit_id=6, employee_id=366, is_active=true)` en `public.unit_technicians` al iniciar Fase 1 |
-| **Suite documental** | Homologada dentro de `SMIAB/docs/` (`INDEX`, `CONSTITUTION`, `PRD`, `ARQUITECTURA`, `ROADMAP`, `ADR-001` a `ADR-006`), `0` enlaces rotos. | [INDEX.md](./INDEX.md) |
+| Componente | Estado | Referencia |
+|------------|--------|------------|
+| **Repositorio** | `main` incluye Fases 0–4; rollback `backup/pre-nacional-paper-control-2026-12-18` → `2a0ba17` | `/var/www/smiab` |
+| **Punto de retroceso** | Tag `backup/pre-nacional-paper-control-2026-12-18` | `git checkout backup/pre-nacional-paper-control-2026-12-18` |
+| **Supabase `sai`** | Flota Occidente + satélite `print_control_*` aplicados | [ARQUITECTURA.md](./ARQUITECTURA.md) |
+| **Multi-unidad código** | `resolveAuthorizedUnits`, selector Navbar, tests multi-unidad — **hecho** | `UsersService`, `Navbar.tsx` |
+| **unit_technicians Colima** | Alta `(unit_id=6, employee_id=366)` prevista en Fase 1 / migración — verificar en BD si hace falta | `public.unit_technicians` |
+| **Docs** | Suite actualizada (INDEX, OVERVIEW, AUTH_SAI_ROLES, …) | [INDEX.md](./INDEX.md) |
 
 ---
 

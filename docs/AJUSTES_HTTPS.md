@@ -1,5 +1,8 @@
 # Ajustes de HTTPS y conectividad SAI-SMIAB
 
+Mapa completo de autenticación (guards, roles, bridge de token): **[AUTH_SAI_ROLES.md](./AUTH_SAI_ROLES.md)**.  
+Este documento cubre el incidente SSL de PHP/cURL y el loop de login SAI ↔ SMIAB.
+
 ## Problema original
 
 Al acceder a SMIAB desde SAI se producía un bucle de redirección:
