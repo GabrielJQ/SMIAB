@@ -188,4 +188,80 @@ describe('P4-T1: AuditModule — Explainable Rules AUD-01..07 & Multi-Unit Recip
       service.reviewAlert('99', ['4', '6'], { status: 'REVIEWED' }, 'lgutierrez@alimentacionbienestar.gob.mx'),
     ).rejects.toThrow(ForbiddenException);
   });
+
+  it('AuditService falls back to active INFORMATICA employees when unit_technicians and admin users are empty, and scheduled cycle scopes by SNMP_UNIT_IDS', async () => {
+    const unitTechQb: any = {
+      innerJoinAndSelect: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      getMany: jest.fn().mockResolvedValue([]),
+    };
+    const fromMock = jest.fn((table: string) => {
+      if (table === 'users') {
+        return {
+          select: () => ({
+            eq: () => ({ eq: jest.fn().mockResolvedValue({ data: [], error: null }) }),
+          }),
+        };
+      }
+      if (table === 'departments') {
+        return {
+          select: () => ({
+            eq: jest.fn().mockResolvedValue({
+              data: [
+                { id: 50, areanom: 'CONTABILIDAD' },
+                { id: 51, areanom: 'INFORMÁTICA REGIONAL' },
+              ],
+              error: null,
+            }),
+          }),
+        };
+      }
+      if (table === 'employees') {
+        return {
+          select: () => ({
+            in: jest.fn().mockResolvedValue({
+              data: [
+                { email: 'soporte.it@alimentacionbienestar.gob.mx', status: 'Activo' },
+                { email: 'ex.it@alimentacionbienestar.gob.mx', status: 'Baja' },
+              ],
+              error: null,
+            }),
+          }),
+        };
+      }
+      throw new Error(`Unexpected table ${table}`);
+    });
+
+    const service = new AuditService(
+      { find: jest.fn().mockResolvedValue([]) } as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      { createQueryBuilder: jest.fn(() => unitTechQb) } as any,
+      { getAdminClient: () => ({ from: fromMock }) } as any,
+      { sendMail: jest.fn() } as any,
+      { get: jest.fn((k: string) => (k === 'SNMP_UNIT_IDS' ? '4,6' : undefined)) } as any,
+    );
+
+    const recipients = await service.resolveUnitAuditRecipients('22');
+    expect(recipients).toEqual(['soporte.it@alimentacionbienestar.gob.mx']);
+
+    const evalSpy = jest.spyOn(service, 'evaluateUnits').mockResolvedValue({
+      evaluatedUnits: ['4', '6'],
+      created: 0,
+      skipped: 0,
+    });
+    const dispatchSpy = jest.spyOn(service, 'dispatchBiweeklyReport').mockResolvedValue({
+      dryRun: true,
+      periodKey: '2026-12-18',
+      dispatches: [],
+    });
+
+    await service.runScheduledBiweeklyCycle();
+    expect(evalSpy).toHaveBeenCalledWith(['4', '6']);
+    expect(dispatchSpy).toHaveBeenCalledWith(['4', '6']);
+  });
 });

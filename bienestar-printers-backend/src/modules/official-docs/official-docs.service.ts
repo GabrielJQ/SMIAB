@@ -21,6 +21,7 @@ import { normalizeUnitIds, type UnitScope } from '../../common/utils/unit-scope'
 import { reconcileBoxDelivery } from '../paper-control/domain/reconciliation.engine';
 import {
   buildApb2026DocumentHtml,
+  escapeHtml,
   type Apb2026DocumentData,
 } from './domain/apb-2026-template';
 import {
@@ -226,11 +227,10 @@ export class OfficialDocsService {
     });
   }
 
-  async generateDeliveryPdf(deliveryId: string, unitScope: UnitScope) {
-    const { delivery, docData } = await this.loadDeliveryDocumentContext(
-      deliveryId,
-      unitScope,
-    );
+  private async renderDeliveryPdfFromContext(
+    delivery: PrintControlPaperDelivery,
+    docData: Apb2026DocumentData,
+  ) {
     const prelimHtml = buildApb2026DocumentHtml(docData);
     const { buffer, format } = await this.renderHtmlToPdfBuffer(prelimHtml);
     const pdfSha256 = crypto.createHash('sha256').update(buffer).digest('hex');
@@ -246,7 +246,21 @@ export class OfficialDocsService {
     };
   }
 
+  async generateDeliveryPdf(deliveryId: string, unitScope: UnitScope) {
+    const { delivery, docData } = await this.loadDeliveryDocumentContext(
+      deliveryId,
+      unitScope,
+    );
+    return this.renderDeliveryPdfFromContext(delivery, docData);
+  }
+
   async dispatchDeliveryPdf(deliveryId: string, unitScope: UnitScope) {
+    // Authorization check MUST run before reading dispatch_log to prevent cross-unit IDOR (CONSTITUTION P7).
+    const { delivery, docData } = await this.loadDeliveryDocumentContext(
+      deliveryId,
+      unitScope,
+    );
+
     const idempotencyKey = `apb2026:delivery:${deliveryId}`;
     const existing = await this.dispatchLogRepo.findOne({
       where: { idempotencyKey },
@@ -260,11 +274,7 @@ export class OfficialDocsService {
       };
     }
 
-    const { delivery, docData } = await this.loadDeliveryDocumentContext(
-      deliveryId,
-      unitScope,
-    );
-    const rendered = await this.generateDeliveryPdf(deliveryId, unitScope);
+    const rendered = await this.renderDeliveryPdfFromContext(delivery, docData);
     const toList = [this.getMesaEmail()];
     const ccList = await this.resolveUnitCcEmails(
       String(delivery.unitId),
@@ -284,7 +294,7 @@ export class OfficialDocsService {
           to: toList,
           cc: ccList,
           subject,
-          html: `<p>Se adjunta el formato oficial <strong>Registro de Distribución de Papel (APB 2026)</strong> y estadística del equipo.</p><p>Unidad: ${docData.unitName} | Área: ${docData.departmentName} | Serie: ${docData.serie} | SHA-256: <code>${rendered.pdfSha256}</code></p>`,
+          html: `<p>Se adjunta el formato oficial <strong>Registro de Distribución de Papel (APB 2026)</strong> y estadística del equipo.</p><p>Unidad: ${escapeHtml(docData.unitName)} | Área: ${escapeHtml(docData.departmentName)} | Serie: ${escapeHtml(docData.serie)} | SHA-256: <code>${escapeHtml(rendered.pdfSha256)}</code></p>`,
           attachments: [
             {
               filename: rendered.fileName,
@@ -423,7 +433,7 @@ export class OfficialDocsService {
 
       const ccList = await this.resolveUnitCcEmails(item.unitId, [], toList);
       const subject = `Consolidado Mensual de Papel y Requerimiento en Cajas (${item.periodKey}) — ${item.unitName}`;
-      const bodyHtml = `<h2>Consolidado Mensual SIT — ${item.unitName} (${item.periodKey})</h2>
+      const bodyHtml = `<h2>Consolidado Mensual SIT — ${escapeHtml(item.unitName)} (${escapeHtml(item.periodKey)})</h2>
         <ul>
           <li>Equipos activos: ${item.activePrintersCount}</li>
           <li>Cajas entregadas en periodo: ${item.boxesDelivered} (${item.sheetsDelivered.toLocaleString('es-MX')} hojas)</li>

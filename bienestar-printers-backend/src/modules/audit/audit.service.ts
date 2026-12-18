@@ -63,11 +63,26 @@ export class AuditService {
       .toLowerCase() !== 'false';
   }
 
+  private getConfiguredAuditUnitIds(): string[] {
+    const raw =
+      this.configService.get<string>('AUDIT_UNIT_IDS') ||
+      this.configService.get<string>('SNMP_UNIT_IDS') ||
+      '';
+    return Array.from(
+      new Set(
+        raw
+          .split(',')
+          .map((part) => part.trim())
+          .filter(Boolean),
+      ),
+    );
+  }
+
   /**
    * Resolves dynamic U.O. IT recipients per ADR-005:
    * 1) active unit_technicians
    * 2) users(role='admin', unit_id) with institutional domain
-   * 3) fallback active employees in INFORMATICA department
+   * 3) fallback active employees in INFORMATICA department of that unit
    */
   async resolveUnitAuditRecipients(unitId: string): Promise<string[]> {
     const collected: Array<string | null | undefined> = [];
@@ -104,6 +119,49 @@ export class AuditService {
       }
     } catch (err) {
       this.logger.debug(`Audit admin recipient lookup fallback for unit ${unitId}: ${err?.message || err}`);
+    }
+
+    const primaryEmails = dedupeEmails(collected);
+    if (primaryEmails.length > 0) {
+      return primaryEmails;
+    }
+
+    // Tier 3 fallback (ADR-005): active employees in INFORMATICA department of the unit
+    try {
+      const client = this.supabaseService.getAdminClient();
+      const { data: depts } = await client
+        .from('departments')
+        .select('id, areanom')
+        .eq('unit_id', unitId);
+
+      const itDeptIds = Array.isArray(depts)
+        ? (depts as any[])
+            .filter((d) => {
+              const name = (d.areanom || '')
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .toUpperCase();
+              return name.includes('INFORMATICA');
+            })
+            .map((d) => d.id)
+        : [];
+
+      if (itDeptIds.length > 0) {
+        const { data: itEmployees } = await client
+          .from('employees')
+          .select('email, status')
+          .in('department_id', itDeptIds);
+
+        if (Array.isArray(itEmployees)) {
+          for (const emp of itEmployees as any[]) {
+            const st = (emp.status || '').trim().toLowerCase();
+            if (st && st !== 'activo') continue;
+            collected.push(emp.email);
+          }
+        }
+      }
+    } catch (err) {
+      this.logger.debug(`Audit INFORMATICA fallback failed for unit ${unitId}: ${err?.message || err}`);
     }
 
     return dedupeEmails(collected);
@@ -421,13 +479,36 @@ export class AuditService {
     return { dryRun, periodKey, dispatches: results };
   }
 
+  async runScheduledBiweeklyCycle() {
+    let scopedUnits = this.getConfiguredAuditUnitIds();
+    if (scopedUnits.length === 0) {
+      // Compatibilidad heredada si no se configuró AUDIT_UNIT_IDS ni SNMP_UNIT_IDS:
+      // evalúa todas las unidades con impresoras activas antes de despachar.
+      const rows = await this.printerRepo
+        .createQueryBuilder('printer')
+        .innerJoin('printer.asset', 'asset')
+        .select('DISTINCT printer.unitId', 'unitId')
+        .where("UPPER(COALESCE(asset.estado, '')) <> 'BAJA'")
+        .getRawMany();
+      scopedUnits = rows
+        .map((r: any) => (r.unitId !== null && r.unitId !== undefined ? String(r.unitId) : ''))
+        .filter(Boolean);
+    }
+
+    if (scopedUnits.length > 0) {
+      await this.evaluateUnits(scopedUnits);
+      return this.dispatchBiweeklyReport(scopedUnits);
+    }
+    return this.dispatchBiweeklyReport();
+  }
+
   /**
    * Cron bisemanal oficial (ADR-005): Martes 08:30 hora Centro.
    */
   @Cron('30 8 * * 2', { timeZone: MEXICO_CITY_TZ })
   async scheduledTuesdayAudit() {
     this.logger.log('Ejecutando ciclo bisemanal de auditoría (Martes 08:30 MX)...');
-    await this.dispatchBiweeklyReport();
+    await this.runScheduledBiweeklyCycle();
   }
 
   /**
@@ -436,6 +517,6 @@ export class AuditService {
   @Cron('30 14 * * 5', { timeZone: MEXICO_CITY_TZ })
   async scheduledFridayAudit() {
     this.logger.log('Ejecutando ciclo bisemanal de auditoría (Viernes 14:30 MX)...');
-    await this.dispatchBiweeklyReport();
+    await this.runScheduledBiweeklyCycle();
   }
 }

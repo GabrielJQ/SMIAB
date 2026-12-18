@@ -300,20 +300,20 @@ export class KyoceraCcrxClient {
     jobLogProps: Record<string, string>;
   }> {
     return this.withAdminSession(ip, serialNumber, async (session) => {
-      const [acctResp, logResp] = await Promise.all([
-        this.requestWithRetry(
-          session,
-          'GET',
-          '/js/jssrc/model/manage/JobAccounting.model.htm',
-          { referer: `${session.baseUrl}/manage/JobAccounting.htm` },
-        ).catch(() => ({ statusCode: 0, body: '' })),
-        this.requestWithRetry(
-          session,
-          'GET',
-          '/js/jssrc/model/status/JobStatus_PrintJobLog.model.htm',
-          { referer: `${session.baseUrl}/status/JobStatus_PrintJobLog.htm` },
-        ).catch(() => ({ statusCode: 0, body: '' })),
-      ]);
+      // Sequential requests prevent socket resets on fragile KM-MFP-http/V0.0.1 servers
+      const acctResp = await this.requestWithRetry(
+        session,
+        'GET',
+        '/js/jssrc/model/manage/JobAccounting.model.htm',
+        { referer: `${session.baseUrl}/manage/JobAccounting.htm` },
+      ).catch(() => ({ statusCode: 0, body: '' }));
+
+      const logResp = await this.requestWithRetry(
+        session,
+        'GET',
+        '/js/jssrc/model/status/JobStatus_PrintJobLog.model.htm',
+        { referer: `${session.baseUrl}/status/JobStatus_PrintJobLog.htm` },
+      ).catch(() => ({ statusCode: 0, body: '' }));
 
       return {
         reachable: acctResp.statusCode === 200 || logResp.statusCode === 200,

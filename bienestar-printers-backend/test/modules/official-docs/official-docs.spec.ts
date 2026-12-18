@@ -9,6 +9,7 @@ jest.mock('puppeteer', () => ({
   }),
 }));
 
+import { ForbiddenException } from '@nestjs/common';
 import { buildApb2026DocumentHtml } from '../../../src/modules/official-docs/domain/apb-2026-template';
 import {
   buildSitMonthlyConsolidation,
@@ -233,6 +234,74 @@ describe('P2-T3: OfficialDocsModule — APB 2026 2-page PDF, SIT projection, DRY
 
       expect(res.alreadyDispatched).toBe(true);
       expect(mailerService.sendMail).not.toHaveBeenCalled();
+    });
+
+    it('blocks cross-unit IDOR on dispatchDeliveryPdf BEFORE reading an already-SENT dispatch_log', async () => {
+      const { service, deliveryRepo, dispatchLogRepo, mailerService } = buildService({
+        OFFICIAL_MAIL_DRY_RUN: 'false',
+      });
+      // Delivery belongs to Oaxaca (unit 1) and already has a SENT log
+      deliveryRepo.findOne.mockResolvedValue({ id: '99', assetId: '101', unitId: '1' });
+      dispatchLogRepo.findOne.mockResolvedValue({
+        id: '501',
+        idempotencyKey: 'apb2026:delivery:99',
+        status: 'SENT',
+        dryRun: false,
+        toList: ['mesadeservicio@alimentacionbienestar.gob.mx'],
+      });
+
+      // Jalisco+Colima user tries to call dispatch on Oaxaca delivery -> MUST throw 403 and NEVER read dispatchLogRepo
+      await expect(service.dispatchDeliveryPdf('99', ['4', '6'])).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(dispatchLogRepo.findOne).not.toHaveBeenCalled();
+      expect(mailerService.sendMail).not.toHaveBeenCalled();
+    });
+
+    it('escapes HTML in official email body when OFFICIAL_MAIL_DRY_RUN=false', async () => {
+      const { service, deliveryRepo, mailerService } = buildService({
+        OFFICIAL_MAIL_DRY_RUN: 'false',
+      });
+      deliveryRepo.findOne.mockResolvedValue({
+        id: '100',
+        assetId: '812',
+        unitId: '4',
+        boxesDelivered: 1,
+        sheetsDelivered: 5000,
+        counterAtDelivery: '1000',
+        lastCounterObserved: '4500',
+        wasteSheetsReported: 0,
+        reconciliationStatus: 'OK',
+        deliveredAt: new Date('2026-12-18T12:00:00Z'),
+      });
+      // Inject HTML chars in unit/department/serie
+      (service as any).printerRepo.createQueryBuilder().getOne.mockResolvedValueOnce({
+        assetId: '812',
+        unitId: '4',
+        ipPrinter: '10.101.14.14',
+        totalPagesPrinted: '4500',
+        unit: { id: '4', uninom: 'Jalisco <script>' },
+        department: { id: '10', areanom: 'GERENCIA & FINANZAS' },
+        asset: {
+          id: '812',
+          marca: 'Kyocera',
+          modelo: 'ECOSYS MA4000wifx',
+          serie: 'SERIE<1>',
+          estado: 'OPERACION',
+          assignments: [],
+        },
+      });
+
+      await service.dispatchDeliveryPdf('100', ['4']);
+
+      expect(mailerService.sendMail).toHaveBeenCalledWith(
+        expect.objectContaining({
+          html: expect.stringContaining('Jalisco &lt;script&gt;'),
+        }),
+      );
+      const sentHtml = mailerService.sendMail.mock.calls[0][0].html as string;
+      expect(sentHtml).not.toContain('<script>');
+      expect(sentHtml).toContain('SERIE&lt;1&gt;');
     });
   });
 });
