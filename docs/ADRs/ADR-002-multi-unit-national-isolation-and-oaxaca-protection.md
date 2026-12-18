@@ -22,7 +22,7 @@ La auditoría del código productivo de `SMIAB` (`main`, commit `2a0ba17`) revel
 Ejecutar en **Fase 1** (previo a cualquier módulo de papel o auditoría) las siguientes correcciones obligatorias y 100% compatibles hacia atrás con Oaxaca:
 
 1. **Barrido SNMP acotado por `SNMP_UNIT_IDS`:**
-   - Nueva variable de entorno opcional `SNMP_UNIT_IDS` (lista separada por comas, ej. `1` en Oaxaca, `4,6` en Occidente). Si se omite, conserva comportamiento actual para no romper despliegues existentes hasta actualizar su `.env`.
+   - Nueva variable de entorno opcional `SNMP_UNIT_IDS` (lista separada por comas, ej. `1` en Oaxaca, `4,6` en Occidente). Si se omite, el barrido toma todas las unidades presentes en la BD (compatibilidad legado); en producción nacional debe declararse explícitamente.
    - `syncAssetFromSnmp` se restringe a equipos dentro de `SNMP_UNIT_IDS` y se controla con bandera explícita `SNMP_ALLOW_ASSET_OVERWRITE=false` por defecto (registrando discrepancias como alerta en lugar de sobrescribir silenciosamente `sai.assets`).
 2. **Filtro de equipos activos y resguardo vigente:**
    - Mapear `estado` y `activo` en `Asset` y filtrar `assets.estado <> 'BAJA'` en barridos SNMP, KPIs, alertas y reportes.

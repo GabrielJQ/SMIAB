@@ -26,7 +26,7 @@ flowchart LR
 **Objetivo:** Eliminar los 4 riesgos detectados en `SMIAB` antes de activar nuevos módulos o desplegar en Jalisco/Colima y otras Unidades Operativas.
 
 ### Entregables
-1. **Filtro `SNMP_UNIT_IDS` en `SnmpService`:** limitar el barrido SNMP automático (`onModuleInit` y cron 09:00 MX) a las Unidades Operativas configuradas en el servidor (ej. Oaxaca `1`, Occidente `4,6`; si no se define, conserva compatibilidad heredada). Desactivar la sobrescritura silenciosa de `assets.marca/modelo/serie` cuando no haya coincidencia de unidad.
+1. **Filtro `SNMP_UNIT_IDS` en `SnmpService`:** limitar el barrido SNMP automático (`onModuleInit` y cron 09:00 MX) a las Unidades Operativas configuradas en el servidor (ej. Oaxaca `1`, Occidente `4,6`; si no se define, barre todas las unidades en BD — legado; en producción declarar explícito). Desactivar la sobrescritura silenciosa de `assets.marca/modelo/serie` cuando no haya coincidencia de unidad.
 2. **Filtro global `assets.estado <> 'BAJA'` y `asset_assignments.is_current = true`:** excluir equipos retirados (`10.101.14.99`) de barridos, KPIs, alertas y Excel, y garantizar que los correos tomen siempre al resguardante vigente.
 3. **Detección segura de reemplazo/reset de contador:** evitar que un cambio de hardware (Lexmark → Kyocera en el mismo `asset_id`) pierda las páginas impresas del mes al truncar el delta negativo a `0`.
 4. **Acceso multi-unidad y corrección de bugs detectados:**
