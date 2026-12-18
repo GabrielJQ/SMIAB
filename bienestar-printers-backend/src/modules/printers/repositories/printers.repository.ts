@@ -5,6 +5,7 @@ import { SupabaseService } from '../../../integrations/supabase/supabase.service
 import { Printer } from '../entities/printer.entity';
 import { PrinterMonthlyStat } from '../entities/printer-monthly-stat.entity';
 import { PrinterComparisonDto } from '../dto/printer-comparison.dto';
+import { normalizeUnitIds, type UnitScope } from '../../../common/utils/unit-scope';
 
 @Injectable()
 export class PrintersRepository {
@@ -90,20 +91,30 @@ export class PrintersRepository {
       .getMany();
   }
 
-  async getPrintersByUnitQuery(unitId: string) {
-    return this.printerRepo
+  async getPrintersByUnitQuery(unitScope: UnitScope) {
+    const unitIds = normalizeUnitIds(unitScope);
+    const qb = this.printerRepo
       .createQueryBuilder('printer')
       .innerJoin('printer.asset', 'asset')
       .leftJoinAndSelect('printer.department', 'department')
-      .where('printer.unitId = :unitId', { unitId })
+      .leftJoinAndSelect('printer.unit', 'unit');
+
+    if (unitIds.length === 1) {
+      qb.where('printer.unitId = :unitId', { unitId: unitIds[0] });
+    } else {
+      qb.where('printer.unitId IN (:...unitIds)', { unitIds });
+    }
+
+    return qb
       .andWhere("UPPER(COALESCE(asset.estado, '')) <> 'BAJA'")
       .orderBy('printer.namePrinter', 'ASC')
       .getMany();
   }
 
-  async getUnitHistoryQuery(unitId: string, year: number, month: number) {
+  async getUnitHistoryQuery(unitScope: UnitScope, year: number, month: number) {
+    const unitIds = normalizeUnitIds(unitScope);
     // Use TypeORM QueryBuilder to perform SUM and GROUP BY on the database directly
-    const results = await this.statRepo
+    const qb = this.statRepo
       .createQueryBuilder('stats')
       .select('stats.year', 'year')
       .addSelect('stats.month', 'month')
@@ -111,8 +122,15 @@ export class PrintersRepository {
       .addSelect('SUM(stats.copyDelta)', 'copies')
       .addSelect('SUM(stats.printTotalDelta)', 'print_total')
       .innerJoin('stats.printer', 'printer')
-      .innerJoin('printer.asset', 'asset')
-      .where('printer.unitId = :unitId', { unitId })
+      .innerJoin('printer.asset', 'asset');
+
+    if (unitIds.length === 1) {
+      qb.where('printer.unitId = :unitId', { unitId: unitIds[0] });
+    } else {
+      qb.where('printer.unitId IN (:...unitIds)', { unitIds });
+    }
+
+    const results = await qb
       .andWhere("UPPER(COALESCE(asset.estado, '')) <> 'BAJA'")
       .andWhere('stats.year = :year', { year })
       .andWhere('stats.month <= :month', { month })
@@ -135,14 +153,7 @@ export class PrintersRepository {
     );
   }
 
-  async getPrinterSummaryQuery(unitId: string) {
-    return this.printerRepo
-      .createQueryBuilder('printer')
-      .innerJoin('printer.asset', 'asset')
-      .leftJoinAndSelect('printer.department', 'department')
-      .where('printer.unitId = :unitId', { unitId })
-      .andWhere("UPPER(COALESCE(asset.estado, '')) <> 'BAJA'")
-      .orderBy('printer.namePrinter', 'ASC')
-      .getMany();
+  async getPrinterSummaryQuery(unitScope: UnitScope) {
+    return this.getPrintersByUnitQuery(unitScope);
   }
 }

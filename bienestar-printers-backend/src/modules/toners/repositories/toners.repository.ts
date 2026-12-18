@@ -8,6 +8,7 @@ import {
   applyTimestampRangeFilter,
   DateRangeFilter,
 } from '../../../common/utils/supabase-query-helpers';
+import { normalizeUnitIds, type UnitScope } from '../../../common/utils/unit-scope';
 
 @Injectable()
 export class TonersRepository {
@@ -74,11 +75,10 @@ export class TonersRepository {
   return data;
 }
 
-  async getTonerHistoryByUnitQuery(unitId: string, limit: number = 50, ) {
+  async getTonerHistoryByUnitQuery(unitScope: UnitScope, limit: number = 50, ) {
+  const unitIds = normalizeUnitIds(unitScope);
   const supabase = this.supabase.getAdminClient();
-  // We need to join via printers -> areas -> units
-  // supabase-js syntax for deep joins:
-  const { data, error } = await supabase
+  let query = supabase
     .from('printer_toner_changes')
     .select(
       `
@@ -92,8 +92,15 @@ export class TonersRepository {
         )
       )
     `,
-    )
-    .eq('printers.unit_id', unitId)
+    );
+
+  if (unitIds.length === 1) {
+    query = query.eq('printers.unit_id', unitIds[0]);
+  } else {
+    query = query.in('printers.unit_id', unitIds);
+  }
+
+  const { data, error } = await query
     .neq('printers.assets.estado', 'BAJA')
     .order('changed_at', { ascending: false })
     .limit(limit);
@@ -102,22 +109,14 @@ export class TonersRepository {
   return data;
 }
 
-  async getTonerHistoryMonthlyQuery(unitId: string, months: number = 6, ) {
-  // Logic: Get changes in the last N months for the entire unit.
-  // We can't easily "group by" in Supabase JS client and return custom objects without using a view or RPC.
-  // Given constraints ("NO modificar autenticación", "NO meter lógica en queries"),
-  // and Phase 0/Simple requirements, I will fetch the raw data within the range and let the Service aggregate.
-
-  // However, the prompt says "Queries requeridos... Agrupación mensual".
-  // If I can't do it in SQL via Client easily, I'll return the raw rows sorted.
-  // Service will map them to the Summary DTO if needed, or Controller will.
-
+  async getTonerHistoryMonthlyQuery(unitScope: UnitScope, months: number = 6, ) {
+  const unitIds = normalizeUnitIds(unitScope);
   const startDate = new Date();
   startDate.setMonth(startDate.getMonth() - months);
   startDate.setDate(1); // Start of that month
 
   const supabase = this.supabase.getAdminClient();
-  const { data, error } = await supabase
+  let query = supabase
     .from('printer_toner_changes')
     .select(
       `
@@ -131,8 +130,15 @@ export class TonersRepository {
         )
       )
     `,
-    )
-    .eq('printers.unit_id', unitId)
+    );
+
+  if (unitIds.length === 1) {
+    query = query.eq('printers.unit_id', unitIds[0]);
+  } else {
+    query = query.in('printers.unit_id', unitIds);
+  }
+
+  const { data, error } = await query
     .neq('printers.assets.estado', 'BAJA')
     .gte('changed_at', startDate.toISOString())
     .order('changed_at', { ascending: false });
@@ -141,7 +147,8 @@ export class TonersRepository {
   return data;
 }
 
-  async getUnitTonerHistoryQuery(unitId: string, year: number, month: number, ) {
+  async getUnitTonerHistoryQuery(unitScope: UnitScope, year: number, month: number, ) {
+  const unitIds = normalizeUnitIds(unitScope);
   // 1. Generate the strict list of months we want to show (Jan to selected month)
   const monthsList: { year: number; month: number }[] = [];
   for (let m = 1; m <= month; m++) {
@@ -149,14 +156,21 @@ export class TonersRepository {
   }
 
   // Step 2: Use QueryBuilder to fetch grouped results from DB directly
-  const results = await this.repo
+  const qb = this.repo
     .createQueryBuilder('change')
     .select('EXTRACT(YEAR FROM change.changedAt)', 'year') // Use Postgres EXTRACT function
     .addSelect('EXTRACT(MONTH FROM change.changedAt)', 'month')
     .addSelect('COUNT(change.id)', 'toner_count')
     .innerJoin('change.printer', 'printer')
-    .innerJoin('printer.asset', 'asset')
-    .where('printer.unitId = :unitId', { unitId })
+    .innerJoin('printer.asset', 'asset');
+
+  if (unitIds.length === 1) {
+    qb.where('printer.unitId = :unitId', { unitId: unitIds[0] });
+  } else {
+    qb.where('printer.unitId IN (:...unitIds)', { unitIds });
+  }
+
+  const results = await qb
     .andWhere("UPPER(COALESCE(asset.estado, '')) <> 'BAJA'")
     .andWhere('EXTRACT(YEAR FROM change.changedAt) = :year', { year })
     .andWhere('EXTRACT(MONTH FROM change.changedAt) <= :month', { month })
@@ -186,7 +200,8 @@ export class TonersRepository {
   });
 }
 
-  async getUnitTopConsumersQuery(unitId: string, year?: number, month?: number, ) {
+  async getUnitTopConsumersQuery(unitScope: UnitScope, year?: number, month?: number, ) {
+  const unitIds = normalizeUnitIds(unitScope);
   const today = new Date();
   const targetYear = year || today.getFullYear();
   // If month is provided use it (1-12), else use current month
@@ -196,7 +211,7 @@ export class TonersRepository {
   const endDate = new Date(targetYear, targetMonth, 1);
 
   // We use getRawMany to safely extract all fields avoiding complex entity nesting issues
-  const rawChanges = await this.repo
+  const qb = this.repo
     .createQueryBuilder('change')
     .select('printer.assetId', 'assetId')
     .addSelect('printer.namePrinter', 'printerName')
@@ -205,8 +220,15 @@ export class TonersRepository {
     .addSelect('change.detectionType', 'detectionType')
     .innerJoin('change.printer', 'printer')
     .innerJoin('printer.asset', 'asset')
-    .leftJoin('printer.department', 'department')
-    .where('printer.unitId = :unitId', { unitId })
+    .leftJoin('printer.department', 'department');
+
+  if (unitIds.length === 1) {
+    qb.where('printer.unitId = :unitId', { unitId: unitIds[0] });
+  } else {
+    qb.where('printer.unitId IN (:...unitIds)', { unitIds });
+  }
+
+  const rawChanges = await qb
     .andWhere("UPPER(COALESCE(asset.estado, '')) <> 'BAJA'")
     .andWhere('change.changedAt >= :startDate', { startDate })
     .andWhere('change.changedAt < :endDate', { endDate })

@@ -9,6 +9,7 @@ import {
   Patch,
   UseGuards,
   Query,
+  Headers,
   DefaultValuePipe,
   ParseIntPipe,
   Res,
@@ -47,6 +48,7 @@ import { Roles } from '../../auth/decorators/roles.decorator';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 
 import { SnmpService } from '../snmp/snmp.service';
+import { resolveRequestedUnitIds } from '../../common/utils/unit-scope';
 
 /**
  * @class PrintersController
@@ -126,6 +128,8 @@ export class PrintersController {
     @UploadedFile() file: Express.Multer.File,
     @Body('year') year: string,
     @Body('month') month: string,
+    @Query('unitId') queryUnitId?: string,
+    @Headers('x-unit-id') headerUnitId?: string,
   ) {
     if (!file) {
       throw new BadRequestException('El archivo Excel es requerido');
@@ -134,11 +138,14 @@ export class PrintersController {
       throw new BadRequestException('El año y mes son requeridos');
     }
 
-    // Delegamos al servicio especializado de Excel
+    const unitIds = resolveRequestedUnitIds(user, queryUnitId || headerUnitId);
+
+    // Delegamos al servicio especializado de Excel acotado por unidad(es) autorizada(s)
     return this.printersExcelService.processExcelHistory(
       file.buffer,
       parseInt(year),
       parseInt(month),
+      unitIds,
     );
   }
 
@@ -158,11 +165,12 @@ export class PrintersController {
     @CurrentUser('internal') user: UserJwtPayload,
     @Param('year', ParseIntPipe) year: number,
     @Res() res: any,
+    @Query('unitId') queryUnitId?: string,
+    @Headers('x-unit-id') headerUnitId?: string,
   ) {
-    const unitId = user.unitId || user.areaId;
-    if (!unitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
+    const unitIds = resolveRequestedUnitIds(user, queryUnitId || headerUnitId);
 
-    const buffer = await this.printersExcelService.getExcelTemplate(year, unitId);
+    const buffer = await this.printersExcelService.getExcelTemplate(year, unitIds);
 
     const fileName = `SMIAB_Plantilla_${year}.xlsx`;
 
@@ -200,12 +208,13 @@ export class PrintersController {
     @CurrentUser('internal') user: UserJwtPayload,
     @Query('year') year: string,
     @Query('month') month: string,
+    @Query('unitId') queryUnitId?: string,
+    @Headers('x-unit-id') headerUnitId?: string,
   ) {
-    const unitId = user.unitId || user.areaId;
-    if (!unitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
+    const unitIds = resolveRequestedUnitIds(user, queryUnitId || headerUnitId);
 
     return this.printersStatsService.getUnitHistory(
-      unitId,
+      unitIds,
       parseInt(year || new Date().getFullYear().toString()),
       parseInt(month || (new Date().getMonth() + 1).toString()),
     );
@@ -217,10 +226,13 @@ export class PrintersController {
   })
   @ApiOkResponse({ description: 'Estado Operativo' })
   @Get('unit/status')
-  async getOperationalStatus(@CurrentUser('internal') user: UserJwtPayload) {
-    const userUnitId = user.unitId || user.areaId;
-    if (!userUnitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
-    return this.printersService.getOperationalStatus(userUnitId);
+  async getOperationalStatus(
+    @CurrentUser('internal') user: UserJwtPayload,
+    @Query('unitId') queryUnitId?: string,
+    @Headers('x-unit-id') headerUnitId?: string,
+  ) {
+    const unitIds = resolveRequestedUnitIds(user, queryUnitId || headerUnitId);
+    return this.printersService.getOperationalStatus(unitIds);
   }
 
   @ApiOperation({
@@ -243,12 +255,13 @@ export class PrintersController {
     @CurrentUser('internal') user: UserJwtPayload,
     @Query('year') year: string,
     @Query('month') month: string,
+    @Query('unitId') queryUnitId?: string,
+    @Headers('x-unit-id') headerUnitId?: string,
   ) {
-    const userUnitId = user.unitId || user.areaId;
-    if (!userUnitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
+    const unitIds = resolveRequestedUnitIds(user, queryUnitId || headerUnitId);
 
     return this.printersStatsService.getUnitTonerStats(
-      userUnitId,
+      unitIds,
       parseInt(year || new Date().getFullYear().toString()),
       parseInt(month || (new Date().getMonth() + 1).toString()),
     );
@@ -262,10 +275,11 @@ export class PrintersController {
   @Get('unit/top-combined')
   async getUnitTopCombined(
     @CurrentUser('internal') user: UserJwtPayload,
+    @Query('unitId') queryUnitId?: string,
+    @Headers('x-unit-id') headerUnitId?: string,
   ) {
-    const unitId = user.unitId || user.areaId;
-    if (!unitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
-    return this.printersStatsService.getUnitCombinedTopConsumers(unitId);
+    const unitIds = resolveRequestedUnitIds(user, queryUnitId || headerUnitId);
+    return this.printersStatsService.getUnitCombinedTopConsumers(unitIds);
   }
 
   @ApiOperation({
@@ -280,11 +294,12 @@ export class PrintersController {
     @CurrentUser('internal') user: UserJwtPayload,
     @Query('year') year: string,
     @Query('month') month: string,
+    @Query('unitId') queryUnitId?: string,
+    @Headers('x-unit-id') headerUnitId?: string,
   ) {
-    const unitId = user.unitId || user.areaId;
-    if (!unitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
+    const unitIds = resolveRequestedUnitIds(user, queryUnitId || headerUnitId);
     return this.printersStatsService.getUnitTopPrintConsumers(
-      unitId,
+      unitIds,
       parseInt(year || new Date().getFullYear().toString()),
       parseInt(month || (new Date().getMonth() + 1).toString()),
     );
@@ -298,10 +313,13 @@ export class PrintersController {
     description: 'Listado de impresoras críticas',
   })
   @Get('unit/attention-required')
-  async getAttentionRequired(@CurrentUser('internal') user: UserJwtPayload) {
-    const userUnitId = user.unitId || user.areaId;
-    if (!userUnitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
-    return this.printersStatsService.getPrintersRequiringAttention(userUnitId);
+  async getAttentionRequired(
+    @CurrentUser('internal') user: UserJwtPayload,
+    @Query('unitId') queryUnitId?: string,
+    @Headers('x-unit-id') headerUnitId?: string,
+  ) {
+    const unitIds = resolveRequestedUnitIds(user, queryUnitId || headerUnitId);
+    return this.printersStatsService.getPrintersRequiringAttention(unitIds);
   }
 
   @ApiOperation({
@@ -312,12 +330,13 @@ export class PrintersController {
     type: [PrinterSummaryDto],
   })
   @Get('unit')
-  async getByUnit(@CurrentUser('internal') user: UserJwtPayload) {
-    const unitId = user.unitId || user.areaId;
-    if (!unitId) {
-      throw new ForbiddenException('El usuario no tiene una unidad asignada');
-    }
-    return this.printersService.getPrintersByUnit(unitId);
+  async getByUnit(
+    @CurrentUser('internal') user: UserJwtPayload,
+    @Query('unitId') queryUnitId?: string,
+    @Headers('x-unit-id') headerUnitId?: string,
+  ) {
+    const unitIds = resolveRequestedUnitIds(user, queryUnitId || headerUnitId);
+    return this.printersService.getPrintersByUnit(unitIds);
   }
 
   @ApiOperation({
@@ -325,10 +344,13 @@ export class PrintersController {
   })
   @ApiOkResponse({ description: 'Correo y nombre del técnico de unidad' })
   @Get('unit/technician')
-  async getUnitTechnician(@CurrentUser('internal') user: UserJwtPayload) {
-    const unitId = user.unitId || user.areaId;
-    if (!unitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
-    return this.printersService.getUnitTechnicianEmail(unitId);
+  async getUnitTechnician(
+    @CurrentUser('internal') user: UserJwtPayload,
+    @Query('unitId') queryUnitId?: string,
+    @Headers('x-unit-id') headerUnitId?: string,
+  ) {
+    const unitIds = resolveRequestedUnitIds(user, queryUnitId || headerUnitId);
+    return this.printersService.getUnitTechnicianEmail(unitIds);
   }
 
   @ApiOperation({
@@ -337,8 +359,14 @@ export class PrintersController {
   @ApiOkResponse({ description: 'Estado del barrido en curso o del último ejecutado' })
   @Roles('super_admin', 'admin', 'collaborator')
   @Get('sync/status')
-  getSyncStatus() {
-    return this.snmpService.getSweepStatus();
+  getSyncStatus(
+    @CurrentUser('internal') user?: UserJwtPayload,
+    @Query('unitId') queryUnitId?: string,
+    @Headers('x-unit-id') headerUnitId?: string,
+  ) {
+    if (!user) return this.snmpService.getSweepStatus();
+    const unitIds = resolveRequestedUnitIds(user, queryUnitId || headerUnitId);
+    return this.snmpService.getSweepStatus(unitIds);
   }
 
   // ==========================================
@@ -366,10 +394,9 @@ export class PrintersController {
     @Query('endYear') endYear?: string,
     @Query('endMonth') endMonth?: string,
   ) {
-    if (!user?.areaId)
-      throw new ForbiddenException('El usuario no tiene un área asignada');
+    const unitIds = resolveRequestedUnitIds(user);
 
-    return this.printersStatsService.getPrinterHistory(id, user.areaId, {
+    return this.printersStatsService.getPrinterHistory(id, unitIds, {
       startYear: startYear ? parseInt(startYear) : undefined,
       startMonth: startMonth ? parseInt(startMonth) : undefined,
       endYear: endYear ? parseInt(endYear) : undefined,
@@ -387,9 +414,8 @@ export class PrintersController {
     @CurrentUser('internal') user: UserJwtPayload,
     @Param('id') id: string,
   ) {
-    if (!user?.areaId)
-      throw new ForbiddenException('El usuario no tiene un área asignada');
-    return this.printersStatsService.getMonthlyStats(id, user.areaId);
+    const unitIds = resolveRequestedUnitIds(user);
+    return this.printersStatsService.getMonthlyStats(id, unitIds);
   }
 
   @ApiOperation({ summary: 'Obtener resumen anual de impresora' })
@@ -399,24 +425,15 @@ export class PrintersController {
     description: 'Resumen anual',
     type: PrinterYearlySummaryDto,
   })
-  /**
-   * @method getYearlySummary
-   * @description Genera un resumen ejecutivo del desempeño anual de una impresora.
-   * @param {UserJwtPayload} user - Usuario autenticado para validación de unidad.
-   * @param {string} id - ID del activo.
-   * @param {number} year - Año a consultar.
-   * @returns {Promise<PrinterYearlySummaryDto>}
-   */
   @Get(':id/summary/:year')
   async getYearlySummary(
     @CurrentUser('internal') user: UserJwtPayload,
     @Param('id') id: string,
     @Param('year', ParseIntPipe) year: number,
   ) {
-    if (!user?.areaId)
-      throw new ForbiddenException('El usuario no tiene un área asignada');
+    const unitIds = resolveRequestedUnitIds(user);
 
-    return this.printersStatsService.getPrinterYearlySummary(id, user.areaId, year);
+    return this.printersStatsService.getPrinterYearlySummary(id, unitIds, year);
   }
 
   @ApiOperation({ summary: 'Comparar últimos N meses' })
@@ -437,13 +454,12 @@ export class PrintersController {
     @Param('id') id: string,
     @Query('months') months?: string,
   ) {
-    if (!user?.areaId)
-      throw new ForbiddenException('El usuario no tiene un área asignada');
+    const unitIds = resolveRequestedUnitIds(user);
 
     const monthsLimit = months ? parseInt(months) : 3;
     return this.printersStatsService.getPrinterComparison(
       id,
-      user.areaId,
+      unitIds,
       monthsLimit,
     );
   }
@@ -458,10 +474,9 @@ export class PrintersController {
     @CurrentUser('internal') user: UserJwtPayload,
     @Param('id') id: string,
   ) {
-    if (!user?.areaId)
-      throw new ForbiddenException('El usuario no tiene un área asignada');
+    const unitIds = resolveRequestedUnitIds(user);
 
-    return this.printersStatsService.getTonerHistory(id, user.areaId);
+    return this.printersStatsService.getTonerHistory(id, unitIds);
   }
 
   // ==========================================
@@ -476,9 +491,8 @@ export class PrintersController {
     @CurrentUser('internal') user: UserJwtPayload,
     @Param('id') id: string,
   ) {
-    const unitId = user.unitId || user.areaId;
-    if (!unitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
-    return this.printersService.getActiveAlerts(id, unitId);
+    const unitIds = resolveRequestedUnitIds(user);
+    return this.printersService.getActiveAlerts(id, unitIds);
   }
 
   @ApiOperation({ summary: 'Resolver / Marcar como revisada una alerta' })
@@ -490,9 +504,8 @@ export class PrintersController {
     @CurrentUser('internal') user: UserJwtPayload,
     @Param('alertId') alertId: string,
   ) {
-    const unitId = user.unitId || user.areaId;
-    if (!unitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
-    return this.printersService.resolveAlert(alertId, unitId);
+    const unitIds = resolveRequestedUnitIds(user);
+    return this.printersService.resolveAlert(alertId, unitIds);
   }
 
   // ==========================================
@@ -530,11 +543,8 @@ export class PrintersController {
     @CurrentUser('internal') user: UserJwtPayload,
     @Param('id') id: string,
   ) {
-    const unitId = user.unitId || user.areaId;
-    if (!unitId) {
-      throw new ForbiddenException('El usuario no tiene una unidad asignada');
-    }
-    const printer = await this.printersService.getPrinterById(id, unitId);
+    const unitIds = resolveRequestedUnitIds(user);
+    const printer = await this.printersService.getPrinterById(id, unitIds);
 
     if (!printer) {
       throw new NotFoundException('Impresora no encontrada');
@@ -552,39 +562,36 @@ export class PrintersController {
     @CurrentUser('internal') user: UserJwtPayload,
     @Param('id') id: string,
   ) {
-    const unitId = user.unitId || user.areaId;
-    if (!unitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
+    const unitIds = resolveRequestedUnitIds(user);
 
-    return this.printersService.registerManualTonerChange(id, unitId);
+    return this.printersService.registerManualTonerChange(id, unitIds);
   }
 
   @ApiOperation({ summary: 'Forzar barrido SNMP de todas las impresoras' })
   @ApiOkResponse({ description: 'Resultado del barrido' })
-  /**
-   * Dispara una sincronización SNMP forzada para todas las impresoras del sistema.
-   * Restringido a roles administrativos.
-   * 
-   * @returns {Promise<any>}
-   * @memberof PrintersController
-   */
   @Roles('super_admin', 'admin')
   @Post('sync')
-  async syncAll(@CurrentUser('internal') user: UserJwtPayload) {
-    const unitId = user.unitId || user.areaId;
-    if (!unitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
-    return this.snmpService.forcePrinterUpdate(undefined, unitId);
+  async syncAll(
+    @CurrentUser('internal') user: UserJwtPayload,
+    @Query('unitId') queryUnitId?: string,
+    @Headers('x-unit-id') headerUnitId?: string,
+  ) {
+    const unitIds = resolveRequestedUnitIds(user, queryUnitId || headerUnitId);
+    return this.snmpService.forcePrinterUpdate(undefined, unitIds);
   }
 
   @ApiOperation({ summary: 'Forzar cierre estadístico mensual (pruebas/adelanto)' })
   @ApiOkResponse({ description: 'Resultado del cierre' })
   @Roles('super_admin', 'admin')
   @Post('sync/monthly-closing')
-  async forceMonthlyClosing(@CurrentUser('internal') user: UserJwtPayload) {
-    const unitId = user.unitId || user.areaId;
-    if (!unitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
-    return this.snmpService.forceMonthlyClosing(undefined, unitId);
+  async forceMonthlyClosing(
+    @CurrentUser('internal') user: UserJwtPayload,
+    @Query('unitId') queryUnitId?: string,
+    @Headers('x-unit-id') headerUnitId?: string,
+  ) {
+    const unitIds = resolveRequestedUnitIds(user, queryUnitId || headerUnitId);
+    return this.snmpService.forceMonthlyClosing(undefined, unitIds);
   }
-
 
   @ApiOperation({
     summary: 'Forzar actualización SNMP de una impresora específica',
@@ -597,9 +604,8 @@ export class PrintersController {
     @CurrentUser('internal') user: UserJwtPayload,
     @Param('id') id: string,
   ) {
-    const unitId = user.unitId || user.areaId;
-    if (!unitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
-    return this.snmpService.forcePrinterUpdate(id, unitId);
+    const unitIds = resolveRequestedUnitIds(user);
+    return this.snmpService.forcePrinterUpdate(id, unitIds);
   }
 
   @ApiOperation({ summary: 'Solicitar consumibles para la impresora' })
@@ -607,16 +613,6 @@ export class PrintersController {
   @ApiBody({
     schema: { type: 'object', properties: { email: { type: 'string' } } },
   })
-  /**
-   * Inicia el flujo de solicitud de consumibles para una impresora específica.
-   * Genera reporte visual y envía correo institucional.
-   * 
-   * @param {UserJwtPayload} user - Usuario autenticado.
-   * @param {string} id - ID de la impresora.
-   * @param {string} email - Correo adicional opcional del solicitante.
-   * @returns {Promise<void>}
-   * @memberof PrintersController
-   */
   @Roles('super_admin', 'admin', 'collaborator')
   @Post(':id/request-consumables')
   async requestConsumables(
@@ -624,14 +620,13 @@ export class PrintersController {
     @Param('id') id: string,
     @Body('email') email: string,
   ) {
-    const unitId = user.unitId || user.areaId;
-    if (!unitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
+    const unitIds = resolveRequestedUnitIds(user);
 
-    const printer = await this.printersService.getPrinterById(id, unitId);
+    const printer = await this.printersService.getPrinterById(id, unitIds);
     if (!printer) throw new NotFoundException('Impresora no encontrada');
 
     // Por defecto se envía al técnico de la unidad; el correo del body tiene prioridad.
-    const technician = await this.printersService.getUnitTechnicianEmail(unitId);
+    const technician = await this.printersService.getUnitTechnicianEmail(unitIds);
     const recipient = (email || technician.email || user.email || '').trim().toLowerCase();
     if (!recipient) {
       throw new BadRequestException('No hay correo destinatario disponible para la unidad');

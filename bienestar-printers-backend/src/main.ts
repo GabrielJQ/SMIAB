@@ -32,8 +32,8 @@ async function bootstrap() {
     // VITAL: Agregamos OPTIONS para las peticiones preflight del navegador
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
     credentials: true,
-    // VITAL: Permitimos explícitamente el token JWT
-    allowedHeaders: ['Content-Type', 'Authorization', 'Accept'],
+    // VITAL: Permitimos explícitamente el token JWT y el selector opcional de unidad operativa
+    allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'X-Unit-Id'],
   });
 
   // ==========================================

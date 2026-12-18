@@ -6,6 +6,7 @@ import { Response } from 'express';
 import { Printer } from '../../printers/entities/printer.entity';
 import { PrinterMonthlyStat } from '../../printers/entities/printer-monthly-stat.entity';
 import { ExportReportDto, ReportType } from '../dto/export-report.dto';
+import { normalizeUnitIds, type UnitScope } from '../../../common/utils/unit-scope';
 
 /**
  * @description Servicio core agnóstico para la orquestación, mapeo y generación binaria de reportes avanzados.
@@ -31,17 +32,25 @@ export class ReportsExcelService {
    * @param {Response} res - Interfaz para streaming del buffer Excel mediante la especificación xlsx.
    * @throws {BadRequestException} Si el mes no es proveído cuando el contrato está en modo 'Mensual'.
    */
-  async exportExcel(userUnitId: string, dto: ExportReportDto, res: Response) {
+  async exportExcel(userUnitScope: UnitScope, dto: ExportReportDto, res: Response) {
     if (dto.type === ReportType.MONTHLY && !dto.month) {
       throw new BadRequestException('El mes es requerido para reportes mensuales');
     }
 
-    const printers = await this.printerRepository
+    const unitIds = normalizeUnitIds(userUnitScope);
+    const qb = this.printerRepository
       .createQueryBuilder('printer')
       .innerJoinAndSelect('printer.asset', 'asset')
       .leftJoinAndSelect('printer.department', 'department')
-      .leftJoinAndSelect('printer.unit', 'unit')
-      .where('printer.unitId = :unitId', { unitId: userUnitId })
+      .leftJoinAndSelect('printer.unit', 'unit');
+
+    if (unitIds.length === 1) {
+      qb.where('printer.unitId = :unitId', { unitId: unitIds[0] });
+    } else {
+      qb.where('printer.unitId IN (:...unitIds)', { unitIds });
+    }
+
+    const printers = await qb
       .andWhere("UPPER(COALESCE(asset.estado, '')) <> 'BAJA'")
       .orderBy('printer.ipPrinter', 'ASC')
       .getMany();

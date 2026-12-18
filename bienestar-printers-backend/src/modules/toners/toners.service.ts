@@ -14,6 +14,7 @@ import { TonerChangeResponseDto } from './dto/toner-change-response.dto';
 
 import { PrinterTonerChange } from './entities/printer-toner-change.entity';
 import { PrintersAccessService } from '../printers/printers-access.service';
+import type { UnitScope } from '../../common/utils/unit-scope';
 
 /**
  * @class TonersService
@@ -42,7 +43,7 @@ export class TonersService {
    * @returns {Promise<TonerHistoryDto[]>} Lista de históricos por periodo.
    */
   async getUnitHistory(
-    unitId: string,
+    unitScope: UnitScope,
     filters: {
       startYear?: number;
       startMonth?: number;
@@ -51,24 +52,16 @@ export class TonersService {
     },
   ) {
     const rows = await this.tonersRepository.getUnitTonerHistoryQuery(
-      unitId,
+      unitScope,
       filters.startYear || new Date().getFullYear(),
       filters.startMonth || new Date().getMonth() + 1,
     );
     return rows.map((row) => new TonerHistoryDto(row));
   }
 
-  /**
-   * @method getPrinterHistory
-   * @description Recupera el historial detallado de reemplazos de cartucho para una impresora individual.
-   * 
-   * @param {string} printerId - ID del activo.
-   * @param {Object} filters - Filtros de tiempo.
-   * @returns {Promise<TonerHistoryDto[]>} Historial cronológico de cambios.
-   */
   async getPrinterHistory(
     printerId: string,
-    unitId: string,
+    unitScope: UnitScope,
     filters: {
       startYear?: number;
       startMonth?: number;
@@ -76,7 +69,7 @@ export class TonersService {
       endMonth?: number;
     },
   ) {
-    await this.printersAccessService.validatePrinterAccess(printerId, unitId);
+    await this.printersAccessService.validatePrinterAccess(printerId, unitScope);
 
     const rows = await this.tonersRepository.getPrinterTonerHistoryQuery(
       printerId,
@@ -86,17 +79,8 @@ export class TonersService {
     return rows.map((row) => new TonerHistoryDto(row));
   }
 
-  /**
-   * @method getUnitTopConsumers
-   * @description Identifica el Top 10 de las impresoras con mayor tasa de cambio de tóner dentro de una unidad.
-   * Ayuda a detectar equipos con fallas técnicas o uso excesivo de consumibles.
-   * 
-   * @param {string} unitId - ID de la unidad institucional.
-   * @param {Object} filters - Periodo de análisis.
-   * @returns {Promise<any[]>} Ranking de impresoras consumidoras.
-   */
   async getUnitTopConsumers(
-    unitId: string,
+    unitScope: UnitScope,
     filters: {
       startYear?: number;
       startMonth?: number;
@@ -105,37 +89,21 @@ export class TonersService {
     },
   ) {
     const rows = await this.tonersRepository.getUnitTopConsumersQuery(
-      unitId,
+      unitScope,
       filters.startYear,
       filters.startMonth,
     );
     return rows;
   }
 
-  /**
-   * @method getRecentChangesByUnit
-   * @description Obtiene los últimos 20 cambios de tóner registrados en una unidad.
-   * Ideal para feeds de actividad reciente y auditoría rápida.
-   * 
-   * @param {string} unitId - ID de la unidad.
-   * @returns {Promise<TonerChangeResponseDto[]>} Lista de cambios recientes mapeados.
-   */
-  async getRecentChangesByUnit(unitId: string) {
-    const rows = await this.tonersRepository.getTonerHistoryByUnitQuery(unitId);
+  async getRecentChangesByUnit(unitScope: UnitScope) {
+    const rows = await this.tonersRepository.getTonerHistoryByUnitQuery(unitScope);
     return rows.map((row) => new TonerChangeResponseDto(row));
   }
 
-  /**
-   * @method getRecentChangesByPrinter
-   * @description Lista cronológica de cambios para un equipo específico en un periodo dado.
-   * 
-   * @param {string} printerId - ID de la impresora.
-   * @param {Object} filters - Rango de búsqueda.
-   * @returns {Promise<TonerChangeResponseDto[]>} Historial de cambios con modelo y fechas.
-   */
   async getRecentChangesByPrinter(
     printerId: string,
-    unitId: string,
+    unitScope: UnitScope,
     filters: {
       startYear?: number;
       startMonth?: number;
@@ -143,7 +111,7 @@ export class TonersService {
       endMonth?: number;
     },
   ) {
-    await this.printersAccessService.validatePrinterAccess(printerId, unitId);
+    await this.printersAccessService.validatePrinterAccess(printerId, unitScope);
 
     const rows = await this.tonersRepository.getTonerHistoryByPrinterQuery(
       printerId,
@@ -152,17 +120,9 @@ export class TonersService {
     return rows.map((row) => new TonerChangeResponseDto(row));
   }
 
-  /**
-   * @method getMonthlySummaryByUnit
-   * @description Resume el total de cambios de tóner de una unidad mes a mes.
-   * 
-   * @param {string} unitId - ID de la unidad.
-   * @param {number} [months=12] - Meses retrospectivos.
-   * @returns {Promise<any[]>} Agregado mensual histórico.
-   */
-  async getMonthlySummaryByUnit(unitId: string, months: number = 12) {
+  async getMonthlySummaryByUnit(unitScope: UnitScope, months: number = 12) {
     const rows = await this.tonersRepository.getTonerHistoryMonthlyQuery(
-      unitId,
+      unitScope,
       months,
     );
     return rows;

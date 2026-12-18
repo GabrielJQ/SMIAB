@@ -14,6 +14,7 @@ import { PrinterHistoryDto } from './dto/printer-history.dto';
 import { PrinterYearlySummaryDto } from './dto/printer-yearly-summary.dto';
 import { PrinterComparisonDto } from './dto/printer-comparison.dto';
 import { getMexicoCityDate } from '../../common/utils/mexico-time';
+import { normalizeUnitIds, type UnitScope } from '../../common/utils/unit-scope';
 
 @Injectable()
 export class PrintersStatsService {
@@ -63,10 +64,10 @@ export class PrintersStatsService {
 
   async getPrinterHistory(
     printerId: string,
-    userAreaId: string,
+    userUnitScope: UnitScope,
     filters: { startYear?: number; startMonth?: number; endYear?: number; endMonth?: number },
   ) {
-    await this.accessService.validatePrinterAccess(printerId, userAreaId);
+    await this.accessService.validatePrinterAccess(printerId, userUnitScope);
 
     const rows = await this.printersRepository.getPrinterHistoryQuery({ printerId, ...filters });
 
@@ -101,8 +102,8 @@ export class PrintersStatsService {
     return rows.map((row) => new PrinterHistoryDto(row));
   }
 
-  async getMonthlyStats(printerId: string, userAreaId: string) {
-    await this.accessService.validatePrinterAccess(printerId, userAreaId);
+  async getMonthlyStats(printerId: string, userUnitScope: UnitScope) {
+    await this.accessService.validatePrinterAccess(printerId, userUnitScope);
 
     const rawData = await this.printerMonthlyStatRepository
       .createQueryBuilder('stats')
@@ -155,32 +156,40 @@ export class PrintersStatsService {
     return formattedData;
   }
 
-  async getPrinterYearlySummary(printerId: string, userAreaId: string, year: number) {
-    await this.accessService.validatePrinterAccess(printerId, userAreaId);
+  async getPrinterYearlySummary(printerId: string, userUnitScope: UnitScope, year: number) {
+    await this.accessService.validatePrinterAccess(printerId, userUnitScope);
     const rows = await this.printersRepository.getPrinterYearlySummaryQuery(printerId, year);
     return new PrinterYearlySummaryDto(year, rows);
   }
 
-  async getPrinterComparison(printerId: string, userAreaId: string, months: number) {
-    await this.accessService.validatePrinterAccess(printerId, userAreaId);
+  async getPrinterComparison(printerId: string, userUnitScope: UnitScope, months: number) {
+    await this.accessService.validatePrinterAccess(printerId, userUnitScope);
     const rows = await this.printersRepository.getPrinterComparisonQuery(printerId, months);
     return rows.map((row) => new PrinterComparisonDto(row));
   }
 
-  async getUnitHistory(userUnitId: string, year: number, month: number) {
-    if (!userUnitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
-    const rows = await this.printersRepository.getUnitHistoryQuery(userUnitId, year, month);
+  async getUnitHistory(userUnitScope: UnitScope, year: number, month: number) {
+    const unitIds = normalizeUnitIds(userUnitScope);
+    if (unitIds.length === 0) throw new ForbiddenException('El usuario no tiene una unidad asignada');
+    const rows = await this.printersRepository.getUnitHistoryQuery(unitIds, year, month);
     const today = new Date(), currentYear = today.getFullYear(), currentMonth = today.getMonth() + 1;
 
     if (year === currentYear && month >= currentMonth && !rows.some(r => r.month === currentMonth)) {
         let prevM = currentMonth - 1, prevY = currentYear;
         if (prevM === 0) { prevM = 12; prevY = currentYear - 1; }
         const deltaExpr = PrintersStatsService.buildResetSafeDeltaSql('p', 's');
-        const dynamicSum = await this.printerRepository.createQueryBuilder('p')
+        const dynamicQb = this.printerRepository.createQueryBuilder('p')
             .innerJoin('p.asset', 'asset')
             .leftJoin('p.monthlyStats', 's', 's.year = :prevY AND s.month = :prevM', { prevY, prevM })
-            .select(`SUM(${deltaExpr})`, 'total')
-            .where('p.unit_id = :unitId', { unitId: userUnitId })
+            .select(`SUM(${deltaExpr})`, 'total');
+
+        if (unitIds.length === 1) {
+          dynamicQb.where('p.unit_id = :unitId', { unitId: unitIds[0] });
+        } else {
+          dynamicQb.where('p.unit_id IN (:...unitIds)', { unitIds });
+        }
+
+        const dynamicSum = await dynamicQb
             .andWhere("UPPER(COALESCE(asset.estado, '')) <> 'BAJA'")
             .andWhere(`${deltaExpr} > 10`)
             .getRawOne();
@@ -193,14 +202,22 @@ export class PrintersStatsService {
     return rows;
   }
 
-  async getUnitTonerStats(userUnitId: string, year: number, month: number) {
-    if (!userUnitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
-    const rawData = await this.printerRepository.manager.createQueryBuilder(PrinterTonerChange, 'toner')
+  async getUnitTonerStats(userUnitScope: UnitScope, year: number, month: number) {
+    const unitIds = normalizeUnitIds(userUnitScope);
+    if (unitIds.length === 0) throw new ForbiddenException('El usuario no tiene una unidad asignada');
+    const qb = this.printerRepository.manager.createQueryBuilder(PrinterTonerChange, 'toner')
       .innerJoin('toner.printer', 'printer')
       .innerJoin('printer.asset', 'asset')
       .select('EXTRACT(YEAR FROM toner.changed_at)', 'year').addSelect('EXTRACT(MONTH FROM toner.changed_at)', 'month')
-      .addSelect('CAST(COUNT(toner.id) AS INTEGER)', 'changes')
-      .where('printer.unit_id = :unitId', { unitId: userUnitId })
+      .addSelect('CAST(COUNT(toner.id) AS INTEGER)', 'changes');
+
+    if (unitIds.length === 1) {
+      qb.where('printer.unit_id = :unitId', { unitId: unitIds[0] });
+    } else {
+      qb.where('printer.unit_id IN (:...unitIds)', { unitIds });
+    }
+
+    const rawData = await qb
       .andWhere("UPPER(COALESCE(asset.estado, '')) <> 'BAJA'")
       .andWhere('EXTRACT(YEAR FROM toner.changed_at) = :year', { year })
       .andWhere('EXTRACT(MONTH FROM toner.changed_at) <= :month', { month })
@@ -211,14 +228,22 @@ export class PrintersStatsService {
     return rawData.map((row) => ({ year: Number(row.year), month: Number(row.month), changes: Number(row.changes || 0) }));
   }
 
-  async getUnitTopPrintConsumers(userUnitId: string, year: number, month: number) {
-    if (!userUnitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
-    const rawData = await this.printerMonthlyStatRepository.createQueryBuilder('stats')
+  async getUnitTopPrintConsumers(userUnitScope: UnitScope, year: number, month: number) {
+    const unitIds = normalizeUnitIds(userUnitScope);
+    if (unitIds.length === 0) throw new ForbiddenException('El usuario no tiene una unidad asignada');
+    const statQb = this.printerMonthlyStatRepository.createQueryBuilder('stats')
       .innerJoin('stats.printer', 'printer')
       .innerJoin('printer.asset', 'asset')
       .select('printer.assetId', 'printerId').addSelect('printer.namePrinter', 'name')
-      .addSelect('CAST(SUM(stats.print_total_delta) AS INTEGER)', 'totalImpressions')
-      .where('printer.unitId = :unitId', { unitId: userUnitId })
+      .addSelect('CAST(SUM(stats.print_total_delta) AS INTEGER)', 'totalImpressions');
+
+    if (unitIds.length === 1) {
+      statQb.where('printer.unitId = :unitId', { unitId: unitIds[0] });
+    } else {
+      statQb.where('printer.unitId IN (:...unitIds)', { unitIds });
+    }
+
+    const rawData = await statQb
       .andWhere("UPPER(COALESCE(asset.estado, '')) <> 'BAJA'")
       .andWhere('stats.year = :year', { year }).andWhere('stats.month = :month', { month })
       .groupBy('printer.assetId').addGroupBy('printer.namePrinter')
@@ -228,12 +253,19 @@ export class PrintersStatsService {
     if (rawData.length === 0 && year === today.getFullYear() && month === (today.getMonth() + 1)) {
         let prevM = month - 1, prevY = year; if (prevM === 0) { prevM = 12; prevY = year - 1; }
         const deltaExpr = PrintersStatsService.buildResetSafeDeltaSql('printer', 'prevstats');
-        const dynamicData = await this.printerRepository.createQueryBuilder('printer')
+        const dynamicQb = this.printerRepository.createQueryBuilder('printer')
           .innerJoin('printer.asset', 'asset')
           .leftJoin('printer.monthlyStats', 'prevstats', 'prevstats.year = :prevY AND prevstats.month = :prevM', { prevY, prevM })
           .select('printer.assetId', 'printerId').addSelect('printer.namePrinter', 'name')
-          .addSelect(`CAST(${deltaExpr} AS INTEGER)`, 'totalImpressions')
-          .where('printer.unitId = :unitId', { unitId: userUnitId })
+          .addSelect(`CAST(${deltaExpr} AS INTEGER)`, 'totalImpressions');
+
+        if (unitIds.length === 1) {
+          dynamicQb.where('printer.unitId = :unitId', { unitId: unitIds[0] });
+        } else {
+          dynamicQb.where('printer.unitId IN (:...unitIds)', { unitIds });
+        }
+
+        const dynamicData = await dynamicQb
           .andWhere("UPPER(COALESCE(asset.estado, '')) <> 'BAJA'")
           .orderBy(`CAST(${deltaExpr} AS INTEGER)`, 'DESC')
           .limit(10).getRawMany();
@@ -243,7 +275,9 @@ export class PrintersStatsService {
     return rawData.map((row) => ({ printerId: row.printerId, name: row.name, totalImpressions: Number(row.totalImpressions || 0) }));
   }
 
-  async getUnitCombinedTopConsumers(userUnitId: string) {
+  async getUnitCombinedTopConsumers(userUnitScope: UnitScope) {
+    const unitIds = normalizeUnitIds(userUnitScope);
+    if (unitIds.length === 0) throw new ForbiddenException('El usuario no tiene una unidad asignada');
     const mxTime = getMexicoCityDate();
     const targetYear = mxTime.getFullYear(), displayMonth = mxTime.getMonth() + 1; 
     let prevM = displayMonth - 1, prevY = targetYear; if (prevM === 0) { prevM = 12; prevY = targetYear - 1; }
@@ -252,14 +286,21 @@ export class PrintersStatsService {
     const periodLabel = `${monthNames[displayMonth - 1]} ${targetYear}`;
 
     const deltaExpr = PrintersStatsService.buildResetSafeDeltaSql('printer', 'prevstats');
-    const rawData = await this.printerRepository.createQueryBuilder('printer')
+    const qb = this.printerRepository.createQueryBuilder('printer')
       .innerJoin('printer.asset', 'asset')
       .leftJoin('printer.monthlyStats', 'prevstats', 'prevstats.year = :prevY AND prevstats.month = :prevM', { prevY, prevM })
       .leftJoin('printer.tonerChanges', 'tonerchanges', 'EXTRACT(YEAR FROM tonerchanges.changed_at) = :targetYear AND EXTRACT(MONTH FROM tonerchanges.changed_at) = :displayMonth', { targetYear, displayMonth })
       .select('printer.assetId', 'printerId').addSelect('printer.namePrinter', 'name').addSelect('printer.printerStatus', 'status')
       .addSelect(`CAST(SUM(${deltaExpr}) AS INTEGER)`, 'impressions')
-      .addSelect('CAST(COUNT(tonerchanges.id) AS INTEGER)', 'tonerChanges')
-      .where('printer.unitId = :unitId', { unitId: userUnitId })
+      .addSelect('CAST(COUNT(tonerchanges.id) AS INTEGER)', 'tonerChanges');
+
+    if (unitIds.length === 1) {
+      qb.where('printer.unitId = :unitId', { unitId: unitIds[0] });
+    } else {
+      qb.where('printer.unitId IN (:...unitIds)', { unitIds });
+    }
+
+    const rawData = await qb
       .andWhere("UPPER(COALESCE(asset.estado, '')) <> 'BAJA'")
       .andWhere(`${deltaExpr} > 10`)
       .groupBy('printer.assetId').addGroupBy('printer.namePrinter').addGroupBy('printer.printerStatus')
@@ -269,8 +310,8 @@ export class PrintersStatsService {
     return { periodLabel, data: rawData.map((row) => ({ printerId: row.printerId, name: row.name, status: row.status, impressions: Number(row.impressions || 0), tonerChanges: Number(row.tonerChanges || 0) })) };
   }
 
-  async getTonerHistory(printerId: string, userAreaId: string) {
-    await this.accessService.validatePrinterAccess(printerId, userAreaId);
+  async getTonerHistory(printerId: string, userUnitScope: UnitScope) {
+    await this.accessService.validatePrinterAccess(printerId, userUnitScope);
     const thirtyDaysAgo = new Date(new Date().getTime() - 30 * 24 * 60 * 60 * 1000);
     const logs = await this.printerStatusLogRepository.find({ where: { printerId, recordedAt: MoreThanOrEqual(thirtyDaysAgo) }, order: { recordedAt: 'ASC' } });
 
@@ -284,15 +325,23 @@ export class PrintersStatsService {
     });
   }
 
-  async getPrintersRequiringAttention(userUnitId: string) {
-    if (!userUnitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
-    const alerts = await this.alertRepository
+  async getPrintersRequiringAttention(userUnitScope: UnitScope) {
+    const unitIds = normalizeUnitIds(userUnitScope);
+    if (unitIds.length === 0) throw new ForbiddenException('El usuario no tiene una unidad asignada');
+    const qb = this.alertRepository
       .createQueryBuilder('alert')
       .innerJoinAndSelect('alert.printer', 'printer')
       .innerJoin('printer.asset', 'asset')
       .leftJoinAndSelect('printer.department', 'department')
-      .where('alert.status = :status', { status: 'PENDING' })
-      .andWhere('printer.unitId = :unitId', { unitId: userUnitId })
+      .where('alert.status = :status', { status: 'PENDING' });
+
+    if (unitIds.length === 1) {
+      qb.andWhere('printer.unitId = :unitId', { unitId: unitIds[0] });
+    } else {
+      qb.andWhere('printer.unitId IN (:...unitIds)', { unitIds });
+    }
+
+    const alerts = await qb
       .andWhere("UPPER(COALESCE(asset.estado, '')) <> 'BAJA'")
       .orderBy('alert.createdAt', 'DESC')
       .getMany();

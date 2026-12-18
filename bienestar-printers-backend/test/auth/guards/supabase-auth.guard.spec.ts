@@ -71,34 +71,43 @@ describe('SupabaseAuthGuard', () => {
     mockUsersService.findBySupabaseUserId.mockResolvedValue(null);
 
     await expect(guard.canActivate(mockContext)).rejects.toThrow(
-      'El usuario no existe en el sistema central SAI',
+      'Tu usuario no está registrado en el sistema. Contacta a soporte.',
     );
   });
 
-  it('debería inyectar "internal", "areaId" y "unitId" al request.user permitiendo el acceso si todo es válido', async () => {
-    const supabaseUser = { sub: 'auth-123', email: 'admin@smiab.com' };
+  it('debería inyectar "internal", "areaId", "unitId" y "unitIds" al request.user permitiendo el acceso multi-unidad', async () => {
+    const supabaseUser = { sub: 'auth-123', email: 'lgutierrez@alimentacionbienestar.gob.mx' };
     const internalUser = {
-      id: 1,
+      id: 5,
+      email: 'lgutierrez@alimentacionbienestar.gob.mx',
       department_id: 'dep-99',
-      unit_id: 'unit-55',
-      region_id: 'reg-01',
+      unit_id: '4',
+      region_id: '2',
+      units: { uninom: 'Jalisco' },
     };
 
-    // Alistamos el request simulado
     mockRequest.user = supabaseUser;
-
     mockUsersService.findBySupabaseUserId.mockResolvedValue(internalUser);
+    mockUsersService.resolveAuthorizedUnits = jest.fn().mockResolvedValue([
+      { id: '4', name: 'Jalisco' },
+      { id: '6', name: 'Colima' },
+    ]);
 
     const result = await guard.canActivate(mockContext);
 
-    // Debe dejar pasar la conexión
     expect(result).toBe(true);
-
-    // El request final debe tener mapeado el contrato de datos normalizado
     expect(mockRequest.user.internal).toEqual(
-      expect.objectContaining(internalUser),
+      expect.objectContaining({
+        ...internalUser,
+        authorized_unit_ids: ['4', '6'],
+      }),
     );
-    expect(mockRequest.user.areaId).toBe('dep-99'); // Prioriza department_id respecto a unit_id
-    expect(mockRequest.user.unitId).toBe('unit-55');
+    expect(mockRequest.user.areaId).toBe('dep-99');
+    expect(mockRequest.user.unitId).toBe('4');
+    expect(mockRequest.user.unitIds).toEqual(['4', '6']);
+    expect(mockRequest.user.authorizedUnits).toEqual([
+      { id: '4', name: 'Jalisco' },
+      { id: '6', name: 'Colima' },
+    ]);
   });
 });
