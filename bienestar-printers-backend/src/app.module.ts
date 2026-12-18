@@ -15,6 +15,7 @@ import { ReportsModule } from './modules/reports/reports.module';
 import { PaperControlModule } from './modules/paper-control/paper-control.module';
 import { OfficialDocsModule } from './modules/official-docs/official-docs.module';
 import { KyoceraAccountingModule } from './modules/kyocera-accounting/kyocera-accounting.module';
+import { AuditModule } from './modules/audit/audit.module';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 
 @Module({
@@ -61,6 +62,7 @@ import { EventEmitterModule } from '@nestjs/event-emitter';
     PaperControlModule,
     OfficialDocsModule,
     KyoceraAccountingModule,
+    AuditModule,
   ],
   controllers: [AppController],
   providers: [AppService],
