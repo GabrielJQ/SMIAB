@@ -147,8 +147,8 @@ sequenceDiagram
 | OAXACA | `1` | Valles Centrales | `22` | Félix Fortino Armengol (`farmengol`), Luis Rey Barroso (`lbarroso`) |
 | OAXACA | `2` | Istmo | `0` | Gudilia Gallegos (`ggallegos`) |
 | OAXACA | `3` | Mixteca | `0` | Juan Alberto Mateos (`jmateos`) |
-| OCCIDENTE | `4` | Jalisco | `15` | Luis Enrique Gutiérrez (`lgutierrez`) |
-| OCCIDENTE | `6` | Colima | `2` | Luis Enrique Gutiérrez (`lgutierrez` — alta en `unit_technicians` en Fase 1) |
+| OCCIDENTE | `4` | Jalisco *(administración conjunta Jalisco + Colima)* | `15` | Luis Enrique Gutiérrez (`lgutierrez`) |
+| OCCIDENTE | `6` | Colima *(pertenece administrativamente a Jalisco)* | `2` | Luis Enrique Gutiérrez (`lgutierrez` — alta en `unit_technicians` en Fase 1) |
 | METROPOLITANA | `28` | Metropolitana | `0` | José Héctor Cortez (`jcortez`) |
 | SUROESTE / NOROESTE | `22, 23, 24` | Tapachula, Sinaloa, Sonora | `0` | Pendiente de incorporación progresiva nacional |
 

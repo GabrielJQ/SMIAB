@@ -56,6 +56,7 @@ Para generar y visualizar el portal de documentación en tu entorno local:
 2. Ejecuta el comando de construcción:
    ```bash
    npm run docs
+   ```
 El script compilará los comentarios y levantará un servidor local. Abre tu navegador en: http://localhost:8080
 
 Nota para desarrolladores: La carpeta /documentation generada por Compodoc está ignorada en Git (.gitignore) por ser un artefacto de compilación. No la subas al repositorio; genérala siempre bajo demanda.

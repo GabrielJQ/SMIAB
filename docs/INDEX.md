@@ -25,6 +25,7 @@
 - [PRD.md](./PRD.md) — Requerimientos funcionales y no funcionales (alcance nacional, control por caja de 5,000 hojas, PDF APB 2026, Job Accounting y auditoría bisemanal por U.O.).
 - [ARQUITECTURA.md](./ARQUITECTURA.md) — Arquitectura unificada NestJS + Next.js + Supabase `sai` + módulos nuevos y diagramas.
 - [ROADMAP.md](./ROADMAP.md) — Plan de implementación por fases (blindaje multi-unidad primero, luego papel/PDF, Job Accounting y auditoría).
+- [HANDOFF_FASE_1.md](./HANDOFF_FASE_1.md) — Documento de traspaso operativo para iniciar **Fase 1 (Blindaje Multi-Unidad Nacional)** en una sesión limpia.
 
 ### 2. Decisiones Arquitectónicas (ADRs)
 

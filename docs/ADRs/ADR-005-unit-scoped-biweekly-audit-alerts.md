@@ -23,10 +23,10 @@ En Supabase `sai`, las Unidades Operativas ya cuentan con tablas productivas de 
      1. Todos los correos institucionales de `public.unit_technicians` (`WHERE unit_id = :u AND is_active = true`).
      2. Unión deduplicada con `public.users` (`WHERE unit_id = :u AND role = 'admin'` con dominio institucional `@alimentacionbienestar.gob.mx` o `@diconsa.gob.mx`).
      3. Respaldo si las dos anteriores están vacías: `employees` activos del departamento `INFORMATICA` de esa `unit_id`.
-   - **Consolidación por técnico multi-unidad:** si un mismo informático atiende más de una U.O. (ej. Luis Enrique Gutiérrez atendiendo Jalisco `unit_id = 4` y Colima `unit_id = 6`), el sistema agrupa ambas unidades en un **único correo consolidado** con secciones separadas por U.O.
+   - **Consolidación por técnico multi-unidad:** si un mismo informático atiende unidades administrativamente agrupadas (caso real: **Jalisco `unit_id = 4` y Colima `unit_id = 6`**, que pertenecen administrativamente a Jalisco bajo Luis Enrique Gutiérrez), el sistema agrupa ambas unidades en un **único correo consolidado** con secciones claras por sede.
    - **Ejemplo de ruteo real verificado en `sai`:**
      - `Valles Centrales (unit_id = 1)` → `farmengol@alimentacionbienestar.gob.mx`, `lbarroso@alimentacionbienestar.gob.mx`.
-     - `Jalisco (4) + Colima (6)` → `lgutierrez@alimentacionbienestar.gob.mx`.
+     - `Jalisco — incl. Colima (unit_id = 4 y 6)` → `lgutierrez@alimentacionbienestar.gob.mx`.
      - `Istmo (2)` → `ggallegos@alimentacionbienestar.gob.mx`.
      - `Mixteca (3)` → `jmateos@alimentacionbienestar.gob.mx`.
    - **Remitente:** cuenta dedicada configurada por entorno (ej. `diconsaparsmart@gmail.com` o SMTP institucional).
