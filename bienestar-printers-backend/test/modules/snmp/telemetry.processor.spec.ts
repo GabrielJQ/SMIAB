@@ -110,4 +110,30 @@ describe('TelemetryProcessor', () => {
       expect.objectContaining({ type: 'SUSPICIOUS_SWAP' }),
     );
   });
+
+  it('registra alerta ASSET_MISMATCH cuando no existe una pendiente y actualiza metadata si ya existe', async () => {
+    const mismatch = {
+      expected: { marca: 'Lexmark', modelo: 'MX521', serie: 'OLD-1' },
+      reported: { marca: 'Kyocera', modelo: 'ECOSYS MA4000wifx', serie: 'NEW-2' },
+    };
+
+    await processor.registerAssetMismatchAlert('800', mismatch);
+
+    expect(alertRepository.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        printerId: '800',
+        type: 'ASSET_MISMATCH',
+        status: 'PENDING',
+      }),
+    );
+    expect(alertRepository.save).toHaveBeenCalledTimes(1);
+
+    const existing = { id: 'a1', printerId: '800', type: 'ASSET_MISMATCH', status: 'PENDING', metadata: {} };
+    alertRepository.findOne.mockResolvedValueOnce(existing);
+    await processor.registerAssetMismatchAlert('800', mismatch);
+
+    expect(alertRepository.create).toHaveBeenCalledTimes(1);
+    expect(alertRepository.save).toHaveBeenCalledTimes(2);
+    expect(existing.metadata).toEqual(expect.objectContaining({ expected: mismatch.expected, reported: mismatch.reported }));
+  });
 });

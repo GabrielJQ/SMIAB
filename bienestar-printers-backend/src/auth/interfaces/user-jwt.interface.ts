@@ -1,3 +1,5 @@
+import type { AuthorizedUnit } from '../../common/utils/unit-scope';
+
 /**
  * @interface UserJwtPayload
  * @description Mapea el contenido del contrato (Payload) que viaja encriptado dentro del token JWT de la aplicación.
@@ -9,6 +11,8 @@ export class UserJwtPayload {
   role: string;
   areaId?: string; // Legacy
   unitId?: string;
+  unitIds?: string[];
+  authorizedUnits?: AuthorizedUnit[];
   departmentId?: string;
   regionId?: string;
 }

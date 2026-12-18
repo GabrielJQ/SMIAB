@@ -36,7 +36,39 @@ Dispara un flujo de correo institucional solicitando tóner para una impresora e
 ### 📊 Métricas y Estadísticas
 **Endpoints:**
 -   `GET /printers/unit/history?year=2024&month=3`: Recupera el consumo mensual comparado de toda la unidad.
--   `GET /printers/unit/top-consumers`: Lista las 5 impresoras con mayor volumen de impresión del mes.
+-   `GET /printers/unit/top-consumers`: Lista las impresoras con mayor volumen de impresión del mes.
+
+---
+
+## 🌐 Extensión Nacional Multi-Unidad (Fases 1–4)
+
+### Cabecera de Alcance por Unidad Operativa
+Todos los endpoints de consulta y operación por unidad aceptan opcionalmente `?unitId=<id>` o la cabecera HTTP `X-Unit-Id: <id>` (validada estrictamente contra el conjunto de unidades autorizadas del usuario en `users.unit_id ∪ unit_technicians`). Si se omite (o es `all`), devuelve la vista consolidada de las unidades autorizadas del usuario.
+
+### 📦 Control de Papel Bond (`/paper-control`)
+- `GET /paper-control/overview`: Semáforo de conciliación por equipo (`OK`, `REORDER_SOON`, `EARLY_REQUEST_MISMATCH`, `UNTRACKED_SURPLUS`), bandejas `PF-1100`, resguardante vigente (`is_current = true`) y saldo de remesas.
+- `GET /paper-control/batches` · `POST /paper-control/batches`: Consulta y alta de remesas de papel (Industrias Sandoval).
+- `GET /paper-control/deliveries` · `POST /paper-control/deliveries`: Consulta y entrega de cajas (`1 caja = 5,000 hojas`) capturando contador SNMP inicial y evaluando reposición prematura (`AUD-07`).
+- `PATCH /paper-control/deliveries/:id/waste`: Declaración de merma y recálculo de conciliación.
+- `POST /paper-control/reconcile`: Recálculo masivo de cajas abiertas en alcance.
+
+### 📄 Documentos Oficiales APB 2026 y SIT (`/official-docs`)
+- `GET /official-docs/deliveries/:id/preview` · `GET /official-docs/deliveries/:id/pdf`: Vista previa HTML y descarga del PDF oficial de 2 páginas ("Registro de Distribución de Papel" + anexo "Estadística del Equipo" con cabecera `X-Document-Sha256`).
+- `POST /official-docs/deliveries/:id/dispatch`: Despacho idempotente a Mesa de Servicio + CC dinámico por U.O. (`OFFICIAL_MAIL_DRY_RUN=true` por defecto).
+- `GET /official-docs/sit-monthly?year=&month=` · `POST /official-docs/sit-monthly/dispatch`: Consolidado mensual y proyección de cajas para SIT con factor estacional dic–ene (`OFFICIAL_MAIL_DRY_RUN=true` por defecto).
+- `GET /official-docs/dispatch-log`: Bitácora de envíos y hashes `SHA-256`.
+
+### 🔐 Kyocera Job Accounting (`/kyocera-accounting`)
+- `GET /kyocera-accounting/devices/:assetId/plan`: Plan segmentado (`<= 100` cuentas locales por `expediente`, cuenta `VISITANTE_CONTROLADO` y bajas automáticas).
+- `POST /kyocera-accounting/devices/:assetId/sync`: Sincronización y sondeo CCRX serializado con mutex exclusivo por IP y `authLogout` garantizado (`CCRX_DRY_RUN=true` por defecto).
+- `GET /kyocera-accounting/counters` · `POST /kyocera-accounting/devices/:assetId/counters`: Contadores acumulados por `expediente`.
+- `GET /kyocera-accounting/jobs` · `POST /kyocera-accounting/devices/:assetId/jobs`: Metadatos de trabajos (`document_name <= 120` caracteres, sin captura de contenido).
+
+### 🛡️ Auditoría Preventiva Bisemanal (`/audit`)
+- `GET /audit/alerts?status=&severity=&ruleCode=`: Bandeja de alertas explicables `AUD-01..07` por U.O.
+- `POST /audit/alerts/:id/review`: Resolución humana (`REVIEWED` / `DISMISSED` + notas; Constitución P5).
+- `POST /audit/run`: Ejecución bajo demanda de reglas `AUD-01..07` en alcance.
+- `POST /audit/dispatch-biweekly`: Generación/despacho del reporte concentrado bisemanal (martes 08:30 / viernes 14:30 MX, `AUDIT_MAIL_DRY_RUN=true` por defecto).
 
 ---
 

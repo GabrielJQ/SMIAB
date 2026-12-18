@@ -4,7 +4,8 @@ import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
-import { LayoutDashboard, Printer, Droplet, BarChart3, Menu, X } from 'lucide-react';
+import { LayoutDashboard, Printer, Droplet, BarChart3, Package, ShieldCheck, Menu, X } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useDashboardStore } from '@/store/useDashboardStore';
 
 const NAV_ITEMS = [
@@ -12,13 +13,22 @@ const NAV_ITEMS = [
     { name: 'Impresoras', path: '/printers', icon: Printer },
     { name: 'Tóner', path: '/toner', icon: Droplet },
     { name: 'Impresión', path: '/statistics', icon: BarChart3 },
+    { name: 'Papel', path: '/paper-control', icon: Package },
+    { name: 'Auditoría', path: '/audit', icon: ShieldCheck },
 ];
 
 export const Navbar = () => {
     const pathname = usePathname();
+    const queryClient = useQueryClient();
     const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false);
-    const { unitName } = useDashboardStore();
-    const displayUnitName = unitName || 'Alimentación para el Bienestar';
+    const { unitName, authorizedUnits, selectedUnitId, setSelectedUnitId } = useDashboardStore();
+    const hasMultipleUnits = authorizedUnits.length > 1;
+    const displayUnitName = unitName || authorizedUnits[0]?.name || 'Alimentación para el Bienestar';
+
+    const handleUnitChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
+        setSelectedUnitId(event.target.value);
+        queryClient.invalidateQueries();
+    };
 
     return (
         <nav className="sticky top-0 z-50 w-full bg-white border-b border-slate-200">
@@ -72,9 +82,27 @@ export const Navbar = () => {
                             <span className="text-[11px] font-medium text-institucional-gris-oscuro">
                                 Unidad
                             </span>
-                            <span className="text-sm font-semibold text-slate-800 max-w-[220px] truncate">
-                                {displayUnitName}
-                            </span>
+                            {hasMultipleUnits ? (
+                                <select
+                                    aria-label="Unidad operativa"
+                                    value={selectedUnitId}
+                                    onChange={handleUnitChange}
+                                    className="text-sm font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-md px-2 py-0.5 max-w-[240px] focus:outline-none focus:ring-2 focus:ring-guinda-700/30 focus:border-guinda-700"
+                                >
+                                    <option value="all">
+                                        Todas mis unidades ({authorizedUnits.length})
+                                    </option>
+                                    {authorizedUnits.map((unit) => (
+                                        <option key={unit.id} value={unit.id}>
+                                            {unit.name}
+                                        </option>
+                                    ))}
+                                </select>
+                            ) : (
+                                <span className="text-sm font-semibold text-slate-800 max-w-[220px] truncate">
+                                    {displayUnitName}
+                                </span>
+                            )}
                         </div>
 
                         <button
@@ -92,9 +120,39 @@ export const Navbar = () => {
             {isMobileMenuOpen && (
                 <div className="md:hidden bg-white border-t border-slate-100">
                     <div className="px-3 py-3 space-y-1">
-                        <p className="px-3 pb-2 text-xs text-institucional-gris-oscuro">
-                            {displayUnitName}
-                        </p>
+                        {hasMultipleUnits ? (
+                            <div className="px-3 pb-2">
+                                <label
+                                    htmlFor="mobile-unit-select"
+                                    className="block text-[11px] font-medium text-institucional-gris-oscuro mb-1"
+                                >
+                                    Unidad operativa
+                                </label>
+                                <select
+                                    id="mobile-unit-select"
+                                    aria-label="Unidad operativa (móvil)"
+                                    value={selectedUnitId}
+                                    onChange={(e) => {
+                                        handleUnitChange(e);
+                                        setIsMobileMenuOpen(false);
+                                    }}
+                                    className="w-full text-sm font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-md px-2.5 py-1.5"
+                                >
+                                    <option value="all">
+                                        Todas mis unidades ({authorizedUnits.length})
+                                    </option>
+                                    {authorizedUnits.map((unit) => (
+                                        <option key={unit.id} value={unit.id}>
+                                            {unit.name}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                        ) : (
+                            <p className="px-3 pb-2 text-xs text-institucional-gris-oscuro">
+                                {displayUnitName}
+                            </p>
+                        )}
                         {NAV_ITEMS.map((item) => {
                             const Icon = item.icon;
                             const isActive = pathname.startsWith(item.path);

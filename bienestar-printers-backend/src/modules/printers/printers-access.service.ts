@@ -1,8 +1,10 @@
 import { Injectable, ForbiddenException, BadRequestException } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { Printer } from './entities/printer.entity';
 import { PrintersRepository } from './repositories/printers.repository';
+import {
+  normalizeUnitIds,
+  resolveRequestedUnitIds,
+  type UnitScope,
+} from '../../common/utils/unit-scope';
 
 @Injectable()
 export class PrintersAccessService {
@@ -10,13 +12,21 @@ export class PrintersAccessService {
     private readonly printersRepository: PrintersRepository,
   ) {}
 
+  resolveRequestedUnitIds(
+    user?: { unitIds?: string[]; unitId?: string; areaId?: string } | null,
+    requestedUnitId?: string | null,
+  ): string[] {
+    return resolveRequestedUnitIds(user, requestedUnitId);
+  }
+
   /**
    * @method validatePrinterAccess
    * @description Verifica si una impresora existe y si el usuario tiene permiso para acceder a ella
-   * basándose en la Unidad/Área asignada.
+   * basándose en la(s) Unidad(es) Operativa(s) autorizada(s).
    */
-  async validatePrinterAccess(printerId: string, userUnitId: string) {
-    if (!userUnitId) {
+  async validatePrinterAccess(printerId: string, userUnitScope: UnitScope) {
+    const allowedUnits = normalizeUnitIds(userUnitScope);
+    if (allowedUnits.length === 0) {
       throw new ForbiddenException('El usuario no tiene una unidad asignada');
     }
 
@@ -25,9 +35,9 @@ export class PrintersAccessService {
       throw new BadRequestException('Impresora no encontrada');
     }
 
-    const printerUnitId = row.unitId;
+    const printerUnitId = row.unitId?.toString();
 
-    if (printerUnitId?.toString() !== userUnitId.toString()) {
+    if (!printerUnitId || !allowedUnits.includes(printerUnitId)) {
       throw new ForbiddenException('No tienes acceso a esta impresora (otra unidad)');
     }
 

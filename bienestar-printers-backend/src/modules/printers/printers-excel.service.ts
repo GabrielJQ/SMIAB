@@ -4,6 +4,7 @@ import { In, Repository } from 'typeorm';
 import * as ExcelJS from 'exceljs';
 import { Printer } from './entities/printer.entity';
 import { PrinterMonthlyStat } from './entities/printer-monthly-stat.entity';
+import { normalizeUnitIds, type UnitScope } from '../../common/utils/unit-scope';
 
 /**
  * @description Define los tipos de datos permitidos en una celda de Excel histórica.
@@ -35,7 +36,12 @@ export class PrintersExcelService {
    * @method processExcelHistory
    * @description Procesa un archivo Excel para cargar historial de impresiones.
    */
-  async processExcelHistory(buffer: Buffer, year: number, month: number) {
+  async processExcelHistory(
+    buffer: Buffer,
+    year: number,
+    month: number,
+    unitScope?: UnitScope,
+  ) {
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(buffer as any);
     const sheet = workbook.worksheets[0];
@@ -120,12 +126,24 @@ export class PrintersExcelService {
     }
 
     const uniqueIps = [...new Set(rowIps.map((r) => r.ip))];
-    const printers =
-      uniqueIps.length > 0
-        ? await this.printerRepository.find({
-            where: { ipPrinter: In(uniqueIps) },
-          })
-        : [];
+    const unitIds = normalizeUnitIds(unitScope);
+
+    let printers: Printer[] = [];
+    if (uniqueIps.length > 0) {
+      const qb = this.printerRepository
+        .createQueryBuilder('printer')
+        .innerJoin('printer.asset', 'asset')
+        .where('printer.ipPrinter IN (:...ips)', { ips: uniqueIps })
+        .andWhere("UPPER(COALESCE(asset.estado, '')) <> 'BAJA'");
+
+      if (unitIds.length === 1) {
+        qb.andWhere('printer.unitId = :unitId', { unitId: unitIds[0] });
+      } else if (unitIds.length > 1) {
+        qb.andWhere('printer.unitId IN (:...unitIds)', { unitIds });
+      }
+
+      printers = await qb.getMany();
+    }
     const printerByIp = new Map(printers.map((p) => [p.ipPrinter, p]));
 
     for (const { rowIndex, ip } of rowIps) {
@@ -190,11 +208,22 @@ export class PrintersExcelService {
    * @method getExcelTemplate
    * @description Genera un Buffer con la plantilla de Excel para carga masiva.
    */
-  async getExcelTemplate(year: number, userUnitId: string): Promise<Buffer> {
-    const printers = await this.printerRepository.find({
-      where: { unitId: userUnitId },
-      order: { namePrinter: 'ASC' },
-    });
+  async getExcelTemplate(year: number, userUnitScope: UnitScope): Promise<Buffer> {
+    const unitIds = normalizeUnitIds(userUnitScope);
+    const qb = this.printerRepository
+      .createQueryBuilder('printer')
+      .innerJoin('printer.asset', 'asset');
+
+    if (unitIds.length === 1) {
+      qb.where('printer.unitId = :unitId', { unitId: unitIds[0] });
+    } else {
+      qb.where('printer.unitId IN (:...unitIds)', { unitIds });
+    }
+
+    const printers = await qb
+      .andWhere("UPPER(COALESCE(asset.estado, '')) <> 'BAJA'")
+      .orderBy('printer.namePrinter', 'ASC')
+      .getMany();
 
     const monthShortNames = [
       'ene', 'feb', 'mar', 'abr', 'may', 'jun',

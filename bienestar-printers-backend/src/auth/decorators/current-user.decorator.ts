@@ -20,12 +20,27 @@ export const CurrentUser = createParamDecorator(
     if (!user) return null;
 
     if (key === 'internal' && user.internal) {
+      const unitIds =
+        user.unitIds?.length
+          ? user.unitIds
+          : user.internal.authorized_unit_ids?.length
+            ? user.internal.authorized_unit_ids
+            : user.internal.unit_id !== null && user.internal.unit_id !== undefined
+              ? [user.internal.unit_id.toString()]
+              : [];
+      const authorizedUnits =
+        user.authorizedUnits || user.internal.authorized_units || [];
+      const primaryUnitId =
+        user.internal.unit_id?.toString() || unitIds[0];
+
       return {
         ...user.internal,
         areaId:
           user.internal.department_id?.toString() ||
-          user.internal.unit_id?.toString(),
-        unitId: user.internal.unit_id?.toString(),
+          primaryUnitId,
+        unitId: primaryUnitId,
+        unitIds,
+        authorizedUnits,
         departmentId: user.internal.department_id?.toString(),
         regionId: user.internal.region_id?.toString(),
       };

@@ -75,15 +75,41 @@ export class SupabaseAuthGuard
       );
     }
 
-    // 6️⃣ Normalizar request.user (contrato FINAL de tu app)
+    // 6️⃣ Resolver Unidades Operativas autorizadas (multi-unidad nacional)
+    const fallbackUnits =
+      internalUser.unit_id !== null && internalUser.unit_id !== undefined
+        ? [
+            {
+              id: String(internalUser.unit_id),
+              name: internalUser.units?.uninom || `Unidad ${internalUser.unit_id}`,
+            },
+          ]
+        : [];
+
+    const authorizedUnits =
+      typeof this.usersService.resolveAuthorizedUnits === 'function'
+        ? await this.usersService.resolveAuthorizedUnits(internalUser)
+        : fallbackUnits;
+    const effectiveUnits = authorizedUnits.length > 0 ? authorizedUnits : fallbackUnits;
+    const unitIds = effectiveUnits.map((u) => u.id);
+    const primaryUnitId =
+      internalUser.unit_id !== null && internalUser.unit_id !== undefined
+        ? internalUser.unit_id
+        : (unitIds[0] ?? null);
+
+    // 7️⃣ Normalizar request.user (contrato FINAL de tu app)
     request.user = {
       supabase: supabaseUser,
       internal: {
         ...internalUser,
-        unit_name: internalUser.units?.uninom,
+        unit_name: internalUser.units?.uninom || effectiveUnits[0]?.name,
+        authorized_units: effectiveUnits,
+        authorized_unit_ids: unitIds,
       },
-      areaId: internalUser.department_id || internalUser.unit_id,
-      unitId: internalUser.unit_id,
+      areaId: internalUser.department_id || primaryUnitId,
+      unitId: primaryUnitId,
+      unitIds,
+      authorizedUnits: effectiveUnits,
       departmentId: internalUser.department_id,
       regionId: internalUser.region_id,
     };

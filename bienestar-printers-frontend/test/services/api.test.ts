@@ -37,4 +37,18 @@ describe('API Service (api.ts)', () => {
     (axios.get as any).mockResolvedValue({ data: { access_token: '123' } });
     expect(vi.isMockFunction(axios.get)).toBe(true);
   });
+
+  it('inyecta cabecera X-Unit-Id cuando hay una unidad operativa seleccionada y la omite en modo consolidado (all)', async () => {
+    sessionStorage.setItem('smiab_token', 'fake-jwt');
+    const handlers = (api.interceptors.request as any).handlers;
+    const requestInterceptor = handlers[0].fulfilled;
+
+    sessionStorage.setItem('smiab_selected_unit_id', '6');
+    const scopedConfig = await requestInterceptor({ headers: {} });
+    expect(scopedConfig.headers['X-Unit-Id']).toBe('6');
+
+    sessionStorage.setItem('smiab_selected_unit_id', 'all');
+    const allConfig = await requestInterceptor({ headers: { 'X-Unit-Id': '6' } });
+    expect(allConfig.headers['X-Unit-Id']).toBeUndefined();
+  });
 });

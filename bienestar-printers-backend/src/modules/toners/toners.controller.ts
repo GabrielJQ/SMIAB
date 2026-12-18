@@ -1,8 +1,8 @@
 import {
   Controller,
   Get,
+  Headers,
   UseGuards,
-  ForbiddenException,
   Param,
   Query,
 } from '@nestjs/common';
@@ -18,6 +18,7 @@ import { CurrentUser } from '../../auth/decorators/current-user.decorator';
 import { TonersService } from './toners.service';
 import { TonerHistoryDto } from './dto/toner-history.dto';
 import { UserJwtPayload } from '../../auth/interfaces/user-jwt.interface';
+import { resolveRequestedUnitIds } from '../../common/utils/unit-scope';
 
 /**
  * @class TonersController
@@ -68,10 +69,11 @@ export class TonersController {
     @CurrentUser('internal') user: UserJwtPayload,
     @Query('year') year: string,
     @Query('month') month: string,
+    @Query('unitId') queryUnitId?: string,
+    @Headers('x-unit-id') headerUnitId?: string,
   ) {
-    const unitId = user.unitId || user.areaId;
-    if (!unitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
-    return this.tonersService.getUnitHistory(unitId, {
+    const unitIds = resolveRequestedUnitIds(user, queryUnitId || headerUnitId);
+    return this.tonersService.getUnitHistory(unitIds, {
       startYear: year ? parseInt(year) : undefined,
       startMonth: month ? parseInt(month) : undefined,
     });
@@ -115,9 +117,8 @@ export class TonersController {
     @Query('year') year: string,
     @Query('month') month: string,
   ) {
-    const unitId = user.unitId || user.areaId;
-    if (!unitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
-    return this.tonersService.getPrinterHistory(id, unitId, {
+    const unitIds = resolveRequestedUnitIds(user);
+    return this.tonersService.getPrinterHistory(id, unitIds, {
       startYear: year ? parseInt(year) : undefined,
       startMonth: month ? parseInt(month) : undefined,
     });
@@ -155,11 +156,12 @@ export class TonersController {
     @CurrentUser('internal') user: UserJwtPayload,
     @Query('year') year?: string,
     @Query('month') month?: string,
+    @Query('unitId') queryUnitId?: string,
+    @Headers('x-unit-id') headerUnitId?: string,
   ) {
-    const unitId = user.unitId || user.areaId;
-    if (!unitId) throw new ForbiddenException('El usuario no tiene una unidad asignada');
+    const unitIds = resolveRequestedUnitIds(user, queryUnitId || headerUnitId);
 
-    return this.tonersService.getUnitTopConsumers(unitId, {
+    return this.tonersService.getUnitTopConsumers(unitIds, {
       startYear: year ? parseInt(year, 10) : undefined,
       startMonth: month ? parseInt(month, 10) : undefined,
     });

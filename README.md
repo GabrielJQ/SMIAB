@@ -39,7 +39,14 @@ npm run dev
 ```
 ---
 
-## 📚 Documentación del Código (Compodoc)
+## 📚 Documentación del Proyecto y Gobernanza
+
+- **Índice Maestro (Gobernanza, PRD Nacional, Arquitectura, ADRs, Roadmap y Manuales):** [`docs/INDEX.md`](./docs/INDEX.md)
+- **Constitución y principios operativos:** [`docs/CONSTITUTION.md`](./docs/CONSTITUTION.md)
+- **Requerimientos Nacionales (Papel Bond, PDF APB 2026, Job Accounting y Auditoría):** [`docs/PRD.md`](./docs/PRD.md)
+- **Hoja de Ruta:** [`docs/ROADMAP.md`](./docs/ROADMAP.md)
+
+### Documentación del Código (Compodoc)
 
 Este proyecto utiliza el estándar JSDoc en combinación con **Compodoc** para generar un portal web interactivo con la documentación técnica profunda de todos los módulos, controladores y servicios.
 
@@ -49,6 +56,7 @@ Para generar y visualizar el portal de documentación en tu entorno local:
 2. Ejecuta el comando de construcción:
    ```bash
    npm run docs
+   ```
 El script compilará los comentarios y levantará un servidor local. Abre tu navegador en: http://localhost:8080
 
 Nota para desarrolladores: La carpeta /documentation generada por Compodoc está ignorada en Git (.gitignore) por ser un artefacto de compilación. No la subas al repositorio; genérala siempre bajo demanda.

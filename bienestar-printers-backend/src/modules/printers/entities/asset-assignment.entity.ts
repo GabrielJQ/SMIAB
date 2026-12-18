@@ -25,6 +25,9 @@ export class AssetAssignment {
   @Column({ name: 'is_current', type: 'boolean', default: true })
   isCurrent: boolean;
 
+  @Column({ name: 'returned_at', type: 'timestamp', nullable: true })
+  returnedAt: Date | null;
+
   @ManyToOne(() => Asset, (asset) => asset.assignments)
   @JoinColumn({ name: 'asset_id' })
   asset: Asset;
