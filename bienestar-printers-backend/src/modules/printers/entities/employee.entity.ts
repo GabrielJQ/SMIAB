@@ -33,10 +33,10 @@ export class Employee {
   @Column({ nullable: true })
   extension: string;
 
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   expediente: string | null;
 
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   status: string | null;
 
   @Column({ name: 'department_id', type: 'bigint', nullable: true })
