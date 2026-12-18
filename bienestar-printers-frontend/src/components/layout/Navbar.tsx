@@ -4,7 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
-import { LayoutDashboard, Printer, Droplet, BarChart3, Menu, X } from 'lucide-react';
+import { LayoutDashboard, Printer, Droplet, BarChart3, Package, ShieldCheck, Menu, X } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useDashboardStore } from '@/store/useDashboardStore';
 
@@ -13,6 +13,8 @@ const NAV_ITEMS = [
     { name: 'Impresoras', path: '/printers', icon: Printer },
     { name: 'Tóner', path: '/toner', icon: Droplet },
     { name: 'Impresión', path: '/statistics', icon: BarChart3 },
+    { name: 'Papel', path: '/paper-control', icon: Package },
+    { name: 'Auditoría', path: '/audit', icon: ShieldCheck },
 ];
 
 export const Navbar = () => {
