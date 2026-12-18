@@ -200,6 +200,39 @@ export class TelemetryProcessor {
     }
   }
 
+  async registerAssetMismatchAlert(
+    printerId: string,
+    mismatch: {
+      expected: { marca: string; modelo: string; serie: string };
+      reported: { marca: string; modelo: string; serie: string };
+    },
+  ) {
+    const activeAlert = await this.alertRepository.findOne({
+      where: { printerId, status: 'PENDING', type: 'ASSET_MISMATCH' },
+    });
+    const metadata = {
+      ...mismatch,
+      at: new Date(),
+    };
+    if (!activeAlert) {
+      const alert = this.alertRepository.create({
+        printerId,
+        type: 'ASSET_MISMATCH',
+        status: 'PENDING',
+        metadata,
+      });
+      await this.alertRepository.save(alert);
+      this.logger.warn(
+        `Alerta registrada ASSET_MISMATCH para ${printerId}. ` +
+          `SAI: ${mismatch.expected.marca} ${mismatch.expected.modelo} (${mismatch.expected.serie}) | ` +
+          `SNMP: ${mismatch.reported.marca} ${mismatch.reported.modelo} (${mismatch.reported.serie})`,
+      );
+    } else {
+      activeAlert.metadata = metadata;
+      await this.alertRepository.save(activeAlert);
+    }
+  }
+
   async registerTonerChange(assetId: string, detectionType: 'auto_detected' | 'manual' = 'auto_detected') {
     const change = this.tonerChangeRepository.create({
       assetId,

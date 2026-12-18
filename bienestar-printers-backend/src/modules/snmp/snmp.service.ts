@@ -19,6 +19,16 @@ import { getMexicoCityDate, MEXICO_CITY_TZ } from '../../common/utils/mexico-tim
  * Actúa como el "Recolector de Telemetría" del sistema SMIAB, gestionando barridos automáticos,
  * detección de cambios de tóner y cierre mensual de contadores.
  */
+export interface SweepState {
+  running: boolean;
+  total: number;
+  completed: number;
+  updated: number;
+  failed: number;
+  startedAt: Date | null;
+  finishedAt: Date | null;
+}
+
 @Injectable()
 export class SnmpService implements OnModuleInit {
   private readonly logger = new Logger(SnmpService.name);
@@ -26,27 +36,67 @@ export class SnmpService implements OnModuleInit {
   private readonly snmpTimeout: number;
   private readonly snmpRetries: number;
   private readonly snmpCommunity: string;
+  private readonly snmpAllowedUnitIds: string[];
+  private readonly snmpAllowAssetOverwrite: boolean;
+
+  private static readonly GLOBAL_SWEEP_KEY = 'global';
 
   /**
-   * Progreso del barrido en curso. El barrido es asíncrono (se despacha por eventos),
-   * por lo que el endpoint de sincronización no puede devolver totales de inmediato:
-   * el cliente consulta este estado para conocer el resultado real.
+   * Progreso del barrido en curso particionado por unidad operativa (o 'global').
+   * Evita que el barrido de una unidad bloquee o mezcle totales con otra unidad.
    */
-  private sweepState = {
-    running: false,
-    total: 0,
-    completed: 0,
-    updated: 0,
-    failed: 0,
-    startedAt: null as Date | null,
-    finishedAt: null as Date | null,
-  };
+  private sweepStates = new Map<string, SweepState>();
 
   /** Un barrido nunca debería exceder este tiempo; evita quedar "running" tras un reinicio. */
   private static readonly SWEEP_STALE_MS = 10 * 60 * 1000;
 
-  public getSweepStatus() {
-    const state = { ...this.sweepState };
+  private static createIdleSweepState(): SweepState {
+    return {
+      running: false,
+      total: 0,
+      completed: 0,
+      updated: 0,
+      failed: 0,
+      startedAt: null,
+      finishedAt: null,
+    };
+  }
+
+  private static parseUnitIds(raw?: string): string[] {
+    if (!raw) return [];
+    const seen = new Set<string>();
+    for (const part of raw.split(',')) {
+      const trimmed = part.trim();
+      if (trimmed) seen.add(trimmed);
+    }
+    return Array.from(seen);
+  }
+
+  private resolveSweepKey(unitId?: string | string[]): string {
+    if (Array.isArray(unitId)) {
+      const normalized = Array.from(
+        new Set(unitId.map((u) => String(u).trim()).filter(Boolean)),
+      ).sort();
+      return normalized.length === 1
+        ? normalized[0]
+        : normalized.length > 1
+          ? normalized.join(',')
+          : SnmpService.GLOBAL_SWEEP_KEY;
+    }
+    const trimmed = unitId?.trim();
+    return trimmed || SnmpService.GLOBAL_SWEEP_KEY;
+  }
+
+  private isUnitAllowed(unitId?: string | null): boolean {
+    if (this.snmpAllowedUnitIds.length === 0) return true;
+    if (!unitId) return false;
+    return this.snmpAllowedUnitIds.includes(String(unitId).trim());
+  }
+
+  public getSweepStatus(unitId?: string | string[]): SweepState {
+    const key = this.resolveSweepKey(unitId);
+    const stored = this.sweepStates.get(key);
+    const state = stored ? { ...stored } : SnmpService.createIdleSweepState();
     if (
       state.running &&
       state.startedAt &&
@@ -57,8 +107,8 @@ export class SnmpService implements OnModuleInit {
     return state;
   }
 
-  private startSweepTracking(total: number) {
-    this.sweepState = {
+  private startSweepTracking(total: number, sweepKey: string = SnmpService.GLOBAL_SWEEP_KEY) {
+    this.sweepStates.set(sweepKey, {
       running: true,
       total,
       completed: 0,
@@ -66,22 +116,23 @@ export class SnmpService implements OnModuleInit {
       failed: 0,
       startedAt: new Date(),
       finishedAt: null,
-    };
+    });
   }
 
-  private trackScanResult(success: boolean) {
-    if (!this.sweepState.running) return;
+  private trackScanResult(success: boolean, sweepKey: string = SnmpService.GLOBAL_SWEEP_KEY) {
+    const state = this.sweepStates.get(sweepKey);
+    if (!state || !state.running) return;
 
-    this.sweepState.completed += 1;
-    if (success) this.sweepState.updated += 1;
-    else this.sweepState.failed += 1;
+    state.completed += 1;
+    if (success) state.updated += 1;
+    else state.failed += 1;
 
-    if (this.sweepState.completed >= this.sweepState.total) {
-      this.sweepState.running = false;
-      this.sweepState.finishedAt = new Date();
+    if (state.completed >= state.total) {
+      state.running = false;
+      state.finishedAt = new Date();
       this.logger.log(
-        `Barrido finalizado: ${this.sweepState.updated} actualizadas, ` +
-          `${this.sweepState.failed} sin respuesta de ${this.sweepState.total}.`,
+        `Barrido finalizado [${sweepKey}]: ${state.updated} actualizadas, ` +
+          `${state.failed} sin respuesta de ${state.total}.`,
       );
     }
   }
@@ -101,8 +152,16 @@ export class SnmpService implements OnModuleInit {
     this.snmpTimeout = parseInt(this.configService.get<string>('SNMP_TIMEOUT_MS') || '5000', 10);
     this.snmpRetries = parseInt(this.configService.get<string>('SNMP_RETRIES') || '1', 10);
     this.snmpCommunity = this.configService.get<string>('SNMP_COMMUNITY') || 'public';
+    this.snmpAllowedUnitIds = SnmpService.parseUnitIds(
+      this.configService.get<string>('SNMP_UNIT_IDS'),
+    );
+    this.snmpAllowAssetOverwrite =
+      (this.configService.get<string>('SNMP_ALLOW_ASSET_OVERWRITE') || '').trim().toLowerCase() ===
+      'true';
     this.logger.log(
-      `SNMP Service initialized in ${this.snmpMode} mode (v2c, timeout=${this.snmpTimeout}ms, retries=${this.snmpRetries})`,
+      `SNMP Service initialized in ${this.snmpMode} mode (v2c, timeout=${this.snmpTimeout}ms, retries=${this.snmpRetries}, ` +
+        `units=${this.snmpAllowedUnitIds.length > 0 ? this.snmpAllowedUnitIds.join(',') : 'ALL'}, ` +
+        `assetOverwrite=${this.snmpAllowAssetOverwrite})`,
     );
   }
 
@@ -208,16 +267,18 @@ export class SnmpService implements OnModuleInit {
     await this.executeSweep();
   }
 
-  public async forcePrinterUpdate(assetId?: string, unitId?: string) {
+  public async forcePrinterUpdate(assetId?: string, unitId?: string | string[]) {
+    const unitLabel = Array.isArray(unitId) ? unitId.join(',') : unitId;
     this.logger.log(
-      `Barrido manual solicitado. AssetID: ${assetId || 'TODAS'}, Unidad: ${unitId || 'TODAS'}`,
+      `Barrido manual solicitado. AssetID: ${assetId || 'TODAS'}, Unidad: ${unitLabel || 'TODAS'}`,
     );
     return await this.executeSweep(assetId, false, unitId);
   }
 
-  public async forceMonthlyClosing(assetId?: string, unitId?: string) {
+  public async forceMonthlyClosing(assetId?: string, unitId?: string | string[]) {
+    const unitLabel = Array.isArray(unitId) ? unitId.join(',') : unitId;
     this.logger.log(
-      `Cierre mensual manual solicitado. AssetID: ${assetId || 'TODAS'}, Unidad: ${unitId || 'TODAS'}`,
+      `Cierre mensual manual solicitado. AssetID: ${assetId || 'TODAS'}, Unidad: ${unitLabel || 'TODAS'}`,
     );
     return await this.executeSweep(assetId, true, unitId);
   }
@@ -225,14 +286,36 @@ export class SnmpService implements OnModuleInit {
   private async executeSweep(
     assetId?: string,
     forceClosing: boolean = false,
-    unitId?: string,
+    unitId?: string | string[],
     options?: { forPreviousMonth?: boolean },
   ) {
-    // Un segundo barrido simultáneo escanearía las mismas impresoras por duplicado
-    // y falsearía los totales de progreso; se reutiliza el que ya está en curso.
-    const current = this.getSweepStatus();
+    const requestedUnits = Array.isArray(unitId)
+      ? Array.from(new Set(unitId.map((u) => String(u).trim()).filter(Boolean)))
+      : unitId?.trim()
+        ? [unitId.trim()]
+        : [];
+
+    if (this.snmpAllowedUnitIds.length > 0 && requestedUnits.length > 0) {
+      const effectiveUnits = requestedUnits.filter((u) => this.isUnitAllowed(u));
+      if (effectiveUnits.length === 0) {
+        this.logger.warn(
+          `Barrido bloqueado: unidad(es) [${requestedUnits.join(',')}] fuera del alcance SNMP_UNIT_IDS=[${this.snmpAllowedUnitIds.join(',')}].`,
+        );
+        return {
+          success: false,
+          message: 'La unidad solicitada no está habilitada para barrido SNMP en esta instancia.',
+        };
+      }
+      unitId = effectiveUnits.length === 1 ? effectiveUnits[0] : effectiveUnits;
+    }
+
+    const sweepKey = this.resolveSweepKey(unitId);
+
+    // Un segundo barrido simultáneo en la misma unidad escanearía las mismas impresoras
+    // por duplicado y falsearía los totales de progreso; se reutiliza el que ya está en curso.
+    const current = this.getSweepStatus(sweepKey);
     if (current.running) {
-      this.logger.warn('Ya hay un barrido en curso; se omite el nuevo despacho.');
+      this.logger.warn(`Ya hay un barrido en curso para [${sweepKey}]; se omite el nuevo despacho.`);
       return {
         success: true,
         alreadyRunning: true,
@@ -244,14 +327,23 @@ export class SnmpService implements OnModuleInit {
     const forPreviousMonth = !!options?.forPreviousMonth;
     const query = this.printerRepository.createQueryBuilder('printer').where('printer.ip_printer IS NOT NULL');
     if (assetId) query.andWhere('printer.asset_id = :assetId', { assetId });
-    if (unitId) query.andWhere('printer.unit_id = :unitId', { unitId });
+
+    if (Array.isArray(unitId) && unitId.length > 0) {
+      query.andWhere('printer.unit_id IN (:...unitIds)', { unitIds: unitId });
+    } else if (typeof unitId === 'string' && unitId.trim()) {
+      query.andWhere('printer.unit_id = :unitId', { unitId: unitId.trim() });
+    } else if (this.snmpAllowedUnitIds.length > 0) {
+      query.andWhere('printer.unit_id IN (:...allowedUnitIds)', {
+        allowedUnitIds: this.snmpAllowedUnitIds,
+      });
+    }
 
     const printers = await query.getMany();
     if (printers.length === 0) return { success: false, message: 'No se encontraron impresoras válidas.' };
 
-    this.logger.log(`Iniciando despacho de ${printers.length} tareas de escaneo...`);
+    this.logger.log(`Iniciando despacho de ${printers.length} tareas de escaneo [${sweepKey}]...`);
 
-    this.startSweepTracking(printers.length);
+    this.startSweepTracking(printers.length, sweepKey);
 
     // Emitimos eventos para cada impresora para que se procesen de forma asíncrona
     for (const printer of printers) {
@@ -259,6 +351,7 @@ export class SnmpService implements OnModuleInit {
         printerId: printer.assetId,
         forceClosing,
         forPreviousMonth,
+        sweepKey,
       });
     }
 
@@ -278,14 +371,26 @@ export class SnmpService implements OnModuleInit {
     printerId: string;
     forceClosing: boolean;
     forPreviousMonth?: boolean;
+    sweepKey?: string;
   }) {
-    const { printerId, forceClosing, forPreviousMonth = false } = payload;
+    const {
+      printerId,
+      forceClosing,
+      forPreviousMonth = false,
+      sweepKey = SnmpService.GLOBAL_SWEEP_KEY,
+    } = payload;
     
     await this.scanLimit(async () => {
       let success = false;
       try {
         const printer = await this.printerRepository.findOne({ where: { assetId: printerId } });
         if (!printer) return;
+        if (!this.isUnitAllowed(printer.unitId)) {
+          this.logger.warn(
+            `Evento SNMP omitido para asset ${printerId} (unit_id=${printer.unitId}) fuera de SNMP_UNIT_IDS.`,
+          );
+          return;
+        }
 
         try {
           success = this.snmpMode === 'simulation'
@@ -303,7 +408,7 @@ export class SnmpService implements OnModuleInit {
           this.logger.error(`Error procesando evento SNMP para ${printer.ipPrinter || printerId}:`, error);
         }
       } finally {
-        this.trackScanResult(success);
+        this.trackScanResult(success, sweepKey);
       }
     });
   }
@@ -403,7 +508,7 @@ export class SnmpService implements OnModuleInit {
             printer.uniImgLvl = imgLvl;
           }
 
-          await this.syncAssetFromSnmp(printer.assetId, driver, session);
+          await this.syncAssetFromSnmp(printer.assetId, driver, session, printer.unitId);
 
           await this.telemetryProcessor.processTonerTelemetry(printer.assetId, tonerLvl, ip);
 
@@ -458,14 +563,23 @@ export class SnmpService implements OnModuleInit {
 
   /**
    * Sincroniza marca/modelo/serie del activo SAI con lo que reporta el dispositivo.
-   * Útil cuando se reemplaza hardware manteniendo la misma IP.
+   * Protegido por SNMP_UNIT_IDS y SNMP_ALLOW_ASSET_OVERWRITE (false por defecto):
+   * si está desactivado, registra la discrepancia como alerta sin sobrescribir sai.assets.
    */
   private async syncAssetFromSnmp(
     assetId: string,
     driver: { getBrand(): string; getModelName(session: any, oids?: any): Promise<string>; getSerialNumber(session: any, oids?: any): Promise<string> },
     session: any,
+    printerUnitId?: string | null,
   ): Promise<void> {
     try {
+      if (printerUnitId && !this.isUnitAllowed(printerUnitId)) {
+        this.logger.warn(
+          `Sincronización de activo omitida para asset ${assetId} (unit_id=${printerUnitId}) fuera de SNMP_UNIT_IDS.`,
+        );
+        return;
+      }
+
       const model = (await driver.getModelName(session)).trim();
       const serial = (await driver.getSerialNumber(session)).trim();
       if (!model || model === 'Desconocido') return;
@@ -481,6 +595,26 @@ export class SnmpService implements OnModuleInit {
         asset.serie !== serial;
 
       if (!changed) return;
+
+      if (!this.snmpAllowAssetOverwrite) {
+        this.logger.warn(
+          `Discrepancia SNMP en asset ${assetId} (sobrescritura desactivada, SNMP_ALLOW_ASSET_OVERWRITE=false): ` +
+            `SAI=${asset.marca} ${asset.modelo} (${asset.serie}) vs SNMP=${marca} ${model} (${serial})`,
+        );
+        await this.telemetryProcessor.registerAssetMismatchAlert?.(assetId, {
+          expected: {
+            marca: asset.marca,
+            modelo: asset.modelo,
+            serie: asset.serie,
+          },
+          reported: {
+            marca,
+            modelo: model,
+            serie: serial,
+          },
+        });
+        return;
+      }
 
       asset.marca = marca;
       asset.modelo = model;
